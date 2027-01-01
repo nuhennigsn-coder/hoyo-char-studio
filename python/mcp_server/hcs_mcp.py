@@ -240,6 +240,18 @@ TOOLS = [
             "properties": {"vlad_path": {"type": "string"}},
         },
     },
+    {
+        "name": "vlad_auto_rig_vrm",
+        "description": "Auto-rig a .vlad character with a 21-bone Genshin/VRM 1.0 humanoid skeleton (17 VRM humanBones + 4 twist bones) and export a ready-to-animate .vrm avatar.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path", "out_vrm"],
+            "properties": {
+                "vlad_path": {"type": "string"},
+                "out_vrm": {"type": "string"},
+            },
+        },
+    },
 ]
 
 
@@ -374,6 +386,15 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
         return json.loads(proc.stdout)
     if name == "vlad_extract_style":
         return extract_style_dna(Path(args["vlad_path"]))
+    if name == "vlad_auto_rig_vrm":
+        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        proc = subprocess.run(
+            [str(hcs_bin), "--mesh", str(args["vlad_path"]), "--export-vrm", str(args["out_vrm"])],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {"status": "OK", "output": proc.stdout.strip(), "out_vrm": args["out_vrm"]}
     raise ValueError(f"Unknown tool: {name}")
 
 
