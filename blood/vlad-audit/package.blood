@@ -1,0 +1,5 @@
+Package {
+    name: "vlad_audit"
+    version: "0.1.0"
+    entry: "vlad_audit.main"
+}

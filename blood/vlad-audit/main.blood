@@ -1,0 +1,159 @@
+namespace vlad_audit
+
+pub struct AuditSummary {
+    pub version: u64
+    pub chunk_count: u64
+    pub manifest_chunks: u64
+    pub mesh_chunks: u64
+    pub unknown_chunks: u64
+    pub total_vertices: u64
+    pub total_triangles: u64
+}
+
+pub enum AuditError {
+    TooShort
+    BadMagic
+    UnsupportedVersion(u64)
+    TruncatedChunk(u64)
+    BadMeshPayload(u64)
+}
+
+fn read_u16_le(data: [u8], off: u64) -> u64 {
+    let b0: u64 = data[off].to_u64()
+    let b1: u64 = data[off + 1].to_u64()
+    b0 + (b1 * 256)
+}
+
+fn read_u32_le(data: [u8], off: u64) -> u64 {
+    let b0: u64 = data[off].to_u64()
+    let b1: u64 = data[off + 1].to_u64()
+    let b2: u64 = data[off + 2].to_u64()
+    let b3: u64 = data[off + 3].to_u64()
+    b0 + (b1 * 256) + (b2 * 65536) + (b3 * 16777216)
+}
+
+fn eq_tag(data: [u8], off: u64, a: u8, b: u8, c: u8, d: u8) -> bool {
+    data[off] == a && data[off + 1] == b && data[off + 2] == c && data[off + 3] == d
+}
+
+pub fn audit_vlad_bytes(data: [u8]) -> AuditSummary fails { AuditError } {
+    if data.len() < 16 {
+        fail AuditError.TooShort
+    }
+
+    // Magic: "VLAD" = 0x56, 0x4C, 0x41, 0x44
+    if !eq_tag(data, 0, 86, 76, 65, 68) {
+        fail AuditError.BadMagic
+    }
+
+    let version = read_u16_le(data, 4)
+    if version != 1 {
+        fail AuditError.UnsupportedVersion(version)
+    }
+
+    let chunk_count = read_u32_le(data, 8)
+    let offset: u64 = 16
+    let manifest_chunks: u64 = 0
+    let mesh_chunks: u64 = 0
+    let unknown_chunks: u64 = 0
+    let total_vertices: u64 = 0
+    let total_triangles: u64 = 0
+
+    let i: u64 = 0
+    while i < chunk_count {
+        if offset + 8 > data.len() {
+            fail AuditError.TruncatedChunk(i)
+        }
+        let payload_len = read_u32_le(data, offset + 4)
+        let payload_start = offset + 8
+        let payload_end = payload_start + payload_len
+        if payload_end > data.len() {
+            fail AuditError.TruncatedChunk(i)
+        }
+
+        // "MFST" = 77, 70, 83, 84
+        if eq_tag(data, offset, 77, 70, 83, 84) {
+            manifest_chunks = manifest_chunks + 1
+        } else if eq_tag(data, offset, 77, 69, 83, 72) {
+            // "MESH" = 77, 69, 83, 72
+            mesh_chunks = mesh_chunks + 1
+            if payload_len < 12 {
+                fail AuditError.BadMeshPayload(i)
+            }
+            let name_len = read_u32_le(data, payload_start)
+            let vcount_off = payload_start + 4 + name_len
+            if vcount_off + 4 > payload_end {
+                fail AuditError.BadMeshPayload(i)
+            }
+            let vcount = read_u32_le(data, vcount_off)
+            let icount_off = vcount_off + 4 + (vcount * 60)
+            if icount_off + 4 > payload_end {
+                fail AuditError.BadMeshPayload(i)
+            }
+            let icount = read_u32_le(data, icount_off)
+            if icount % 3 != 0 {
+                fail AuditError.BadMeshPayload(i)
+            }
+            if icount_off + 4 + (icount * 4) > payload_end {
+                fail AuditError.BadMeshPayload(i)
+            }
+            total_vertices = total_vertices + vcount
+            total_triangles = total_triangles + (icount / 3)
+        } else {
+            unknown_chunks = unknown_chunks + 1
+        }
+
+        offset = payload_end
+        i = i + 1
+    }
+
+    AuditSummary {
+        version: version
+        chunk_count: chunk_count
+        manifest_chunks: manifest_chunks
+        mesh_chunks: mesh_chunks
+        unknown_chunks: unknown_chunks
+        total_vertices: total_vertices
+        total_triangles: total_triangles
+    }
+}
+
+pub fn format_summary(path: str, s: AuditSummary) -> str {
+    "vlad-audit [PASS] $path\n  version: ${s.version}, chunks: ${s.chunk_count} (MFST=${s.manifest_chunks}, MESH=${s.mesh_chunks}, other=${s.unknown_chunks})\n  geometry: ${s.total_vertices} verts, ${s.total_triangles} tris\n"
+}
+
+pub fn main() fails { std.sys.IoError, AuditError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 1 {
+            std.sys.Stdio.write_out("usage: vlad-audit <file.vlad>\n")?
+            return ()
+        }
+        let path = args[0]
+        let bytes = std.sys.Fs.read(path)?
+        let summary = audit_vlad_bytes(bytes.view_of())?
+        std.sys.Stdio.write_out(format_summary(path, summary))?
+    }
+}
+
+test "rejects bad magic" {
+    let b = std.bytes.Bytes.new()
+    b.push_str("NOPE")
+    b.push_u16_le(1)
+    b.push_u16_le(0)
+    b.push_u32_le(0)
+    b.push_u32_le(0)
+    let res = try audit_vlad_bytes(b.view_of())
+    assert res.is_err()
+}
+
+test "audits valid empty vlad v1" {
+    let b = std.bytes.Bytes.new()
+    b.push_str("VLAD")
+    b.push_u16_le(1)
+    b.push_u16_le(0)
+    b.push_u32_le(0)
+    b.push_u32_le(0)
+    let res = try audit_vlad_bytes(b.view_of())
+    assert res.is_ok()
+}
