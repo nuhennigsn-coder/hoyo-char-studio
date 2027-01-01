@@ -2219,13 +2219,87 @@ static bool cel_audit_strict_qa(const CelMeshSoA* mesh) {
     return all_ok;
 }
 
+// Zero-Dependency C23 Wavefront OBJ Base Mesh Loader (auto-normalized to character height H)
+static bool load_obj_base_mesh(CelMeshSoA* mesh, const char* obj_path, float target_h) {
+    FILE* f = fopen(obj_path, "rb");
+    if (!f) return false;
+    Vec3* raw_v = (Vec3*)malloc(sizeof(Vec3) * 65536u);
+    Vec3* raw_n = (Vec3*)calloc(65536u, sizeof(Vec3));
+    uint32_t* raw_i = (uint32_t*)malloc(sizeof(uint32_t) * 262144u);
+    if (!raw_v || !raw_n || !raw_i) { free(raw_v); free(raw_n); free(raw_i); fclose(f); return false; }
+
+    uint32_t vc = 0, ic = 0;
+    float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f, minz = 1e9f, maxz = -1e9f;
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == 'v' && line[1] == ' ') {
+            float x, y, z;
+            if (sscanf(line + 2, "%f %f %f", &x, &y, &z) == 3 && vc < 65536u) {
+                raw_v[vc++] = v3(x, y, z);
+                if (x < minx) minx = x;
+                if (x > maxx) maxx = x;
+                if (y < miny) miny = y;
+                if (y > maxy) maxy = y;
+                if (z < minz) minz = z;
+                if (z > maxz) maxz = z;
+            }
+        } else if (line[0] == 'f' && line[1] == ' ') {
+            uint32_t fidx[8];
+            int fn = 0;
+            char* p = line + 2;
+            while (*p && fn < 8) {
+                while (*p == ' ' || *p == '\t') p++;
+                if (*p == '\0' || *p == '\n' || *p == '\r') break;
+                long idx = strtol(p, &p, 10);
+                if (idx > 0 && (uint32_t)idx <= vc) fidx[fn++] = (uint32_t)(idx - 1);
+                while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') p++;
+            }
+            for (int k = 1; k + 1 < fn; k++) {
+                if (ic + 3 <= 262144u) {
+                    raw_i[ic++] = fidx[0];
+                    raw_i[ic++] = fidx[k];
+                    raw_i[ic++] = fidx[k + 1];
+                }
+            }
+        }
+    }
+    fclose(f);
+    if (vc == 0 || ic == 0) { free(raw_v); free(raw_n); free(raw_i); return false; }
+
+    // Normalize to target_h, center X/Z at 0, feet at Y=0
+    float h_raw = fmaxf(maxy - miny, 1e-5f);
+    float sc = target_h / h_raw;
+    float cx = 0.5f * (minx + maxx), cz = 0.5f * (minz + maxz);
+    for (uint32_t i = 0; i < vc; i++) {
+        raw_v[i] = v3((raw_v[i].x - cx) * sc, (raw_v[i].y - miny) * sc, (raw_v[i].z - cz) * sc);
+    }
+    // Smooth vertex normals from face normals
+    for (uint32_t t = 0; t + 2 < ic; t += 3) {
+        Vec3 fn = v3_cross(v3_sub(raw_v[raw_i[t + 1]], raw_v[raw_i[t]]),
+                           v3_sub(raw_v[raw_i[t + 2]], raw_v[raw_i[t]]));
+        raw_n[raw_i[t]]     = v3_add(raw_n[raw_i[t]], fn);
+        raw_n[raw_i[t + 1]] = v3_add(raw_n[raw_i[t + 1]], fn);
+        raw_n[raw_i[t + 2]] = v3_add(raw_n[raw_i[t + 2]], fn);
+    }
+
+    CelSubMesh* body = begin_submesh(mesh, "Body_AnimeSkin", 0xFFE7D6u, 0.62f, 0.0f);
+    for (uint32_t i = 0; i < vc; i++) {
+        push_vert(mesh, body, raw_v[i], v3_norm(raw_n[i]), 0.5f, raw_v[i].y / fmaxf(target_h, 0.1f));
+    }
+    for (uint32_t t = 0; t + 2 < ic; t += 3) {
+        push_tri(mesh, body, raw_i[t], raw_i[t + 1], raw_i[t + 2]);
+    }
+    free(raw_v); free(raw_n); free(raw_i);
+    return true;
+}
+
 // ----------------------------------------------------------------------------
 // 9. CLI ENTRYPOINT
 // ----------------------------------------------------------------------------
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: celc <input.cel> [-o <out.glb|out.vrm>] [--check] [--strict-qa] [--no-cull] | --emit-schemas <dir> | --bake-sdf <out.pgm>\n");
+        fprintf(stderr, "Usage: celc <input.cel> [-o <out.glb|out.vrm>] [--base-mesh <mesh.obj>] [--check] [--strict-qa] [--no-cull] | --emit-schemas <dir> | --bake-sdf <out.pgm>\n");
         return 1;
     }
     if (strcmp(argv[1], "--emit-schemas") == 0) {
@@ -2242,11 +2316,13 @@ int main(int argc, char** argv) {
     }
     const char* in_file = argv[1];
     const char* out_file = "out/character.glb";
+    const char* base_mesh_obj = NULL;
     bool check_only = false;
     bool enable_cull = true;
     bool strict_qa = false;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[++i];
+        else if (strcmp(argv[i], "--base-mesh") == 0 && i + 1 < argc) base_mesh_obj = argv[++i];
         else if (strcmp(argv[i], "--check") == 0) check_only = true;
         else if (strcmp(argv[i], "--no-cull") == 0) enable_cull = false;
         else if (strcmp(argv[i], "--strict-qa") == 0) strict_qa = true;
@@ -2298,45 +2374,52 @@ int main(int argc, char** argv) {
     memset(&mesh, 0, sizeof(mesh));
     mesh.char_height_m = qlen_to_f32(ir.height_q);
 
-    // 1. Base Body (Torso + Limbs in T-Pose)
-    CelSubMesh* body_sub = begin_submesh(&mesh, "Body_AnimeSkin", 0xFFE7D6u, 0.65f, 0.0f);
-    const uint32_t bu = 68, bv = 52;
-    for (uint32_t iv = 0; iv <= bv; iv++) {
-        float t = (float)iv / (float)bv;
-        for (uint32_t iu = 0; iu <= bu; iu++) {
-            float u = (float)iu / (float)bu;
-            Vec3 p, n; eval_torso(&ir, u, t, 0.0f, &p, &n);
-            push_vert(&mesh, body_sub, p, n, u, t);
+    // 1. Base Body (External Studio OBJ via --base-mesh, or Procedural T-Pose)
+    if (base_mesh_obj) {
+        if (!load_obj_base_mesh(&mesh, base_mesh_obj, mesh.char_height_m)) {
+            fprintf(stderr, "[CEL-ERR] Failed loading base mesh '%s'\n", base_mesh_obj);
+            free(file_buf);
+            return 1;
         }
-    }
-    uint32_t culled_quads = 0;
-    for (uint32_t iv = 0; iv < bv; iv++)
-        for (uint32_t iu = 0; iu < bu; iu++) {
-            if (enable_cull) {
-                float uc = ((float)iu + 0.5f) / (float)bu;
-                float tc = ((float)iv + 0.5f) / (float)bv;
-                bool occluded = false;
-                for (uint32_t li = 0; li < ir.layer_count; li++) {
-                    const SemaGarmentLayer* gl = &ir.layers[li];
-                    if (gl->kind == GARMENT_SPLIT_SWALLOWTAIL || gl->kind == GARMENT_DRAPED_CAPE || gl->kind == GARMENT_PLEATED_SKIRT)
-                        continue;
-                    if (gl->has_cutout) continue; // preserve skin behind cutouts
-                    float tb, tt;
-                    eval_wrap_seams(gl->kind, uc, &tb, &tt);
-                    // ~8mm safety inset from top/bottom garment seams
-                    if (tc > tb + 0.025f && tc < tt - 0.025f) { occluded = true; break; }
-                }
-                if (occluded) { culled_quads++; continue; }
+    } else {
+        CelSubMesh* body_sub = begin_submesh(&mesh, "Body_AnimeSkin", 0xFFE7D6u, 0.65f, 0.0f);
+        const uint32_t bu = 68, bv = 52;
+        for (uint32_t iv = 0; iv <= bv; iv++) {
+            float t = (float)iv / (float)bv;
+            for (uint32_t iu = 0; iu <= bu; iu++) {
+                float u = (float)iu / (float)bu;
+                Vec3 p, n; eval_torso(&ir, u, t, 0.0f, &p, &n);
+                push_vert(&mesh, body_sub, p, n, u, t);
             }
-            uint32_t a = iv * (bu + 1) + iu;
-            push_quad(&mesh, body_sub, a, a + bu + 1, a + bu + 2, a + 1);
         }
-    (void)culled_quads;
+        uint32_t culled_quads = 0;
+        for (uint32_t iv = 0; iv < bv; iv++)
+            for (uint32_t iu = 0; iu < bu; iu++) {
+                if (enable_cull) {
+                    float uc = ((float)iu + 0.5f) / (float)bu;
+                    float tc = ((float)iv + 0.5f) / (float)bv;
+                    bool occluded = false;
+                    for (uint32_t li = 0; li < ir.layer_count; li++) {
+                        const SemaGarmentLayer* gl = &ir.layers[li];
+                        if (gl->kind == GARMENT_SPLIT_SWALLOWTAIL || gl->kind == GARMENT_DRAPED_CAPE || gl->kind == GARMENT_PLEATED_SKIRT)
+                            continue;
+                        if (gl->has_cutout) continue;
+                        float tb, tt;
+                        eval_wrap_seams(gl->kind, uc, &tb, &tt);
+                        if (tc > tb + 0.025f && tc < tt - 0.025f) { occluded = true; break; }
+                    }
+                    if (occluded) { culled_quads++; continue; }
+                }
+                uint32_t a = iv * (bu + 1) + iu;
+                push_quad(&mesh, body_sub, a, a + bu + 1, a + bu + 2, a + 1);
+            }
+        (void)culled_quads;
 
-    build_limbs_and_limbwear(&mesh, &ir, body_sub);
+        build_limbs_and_limbwear(&mesh, &ir, body_sub);
 
-    // 2. Head, Anime Eyes & StrandField Hair
-    build_head_and_hair_system(&mesh, &ir);
+        // 2. Head, Anime Eyes & StrandField Hair
+        build_head_and_hair_system(&mesh, &ir);
+    }
 
     // 3. Layered Geodesic Garments + Gold Trims + Swallowtails + Draped Capes
     for (uint32_t i = 0; i < ir.layer_count; i++) {
