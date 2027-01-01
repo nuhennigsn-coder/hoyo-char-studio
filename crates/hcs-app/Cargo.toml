@@ -8,6 +8,7 @@ license.workspace = true
 hcs-core = { path = "../hcs-core" }
 hcs-io = { path = "../hcs-io" }
 hcs-npr = { path = "../hcs-npr" }
+hcs-qa = { path = "../hcs-qa" }
 anyhow.workspace = true
 bytemuck.workspace = true
 clap.workspace = true

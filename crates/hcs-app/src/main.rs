@@ -39,6 +39,14 @@ struct Cli {
     /// Headless inspection mode: load mesh, print stats, and exit
     #[arg(long)]
     inspect: bool,
+
+    /// Run BVH skin-vs-cloth clipping QA detector and exit
+    #[arg(long)]
+    qa_clip: bool,
+
+    /// Proximity radius in millimeters for --qa-clip (default: 15.0 mm)
+    #[arg(long, default_value_t = 15.0)]
+    qa_margin_mm: f32,
 }
 
 fn load_initial_scene(
@@ -609,6 +617,70 @@ fn main() -> Result<()> {
         }
         if let Some(sdf) = textures.iter().find(|t| t.role == "face_sdf") {
             println!("  - [Face SDF] {} ({}x{})", sdf.name, sdf.width, sdf.height);
+        }
+        return Ok(());
+    }
+
+    if cli.qa_clip {
+        let skin = meshes
+            .iter()
+            .find(|m| {
+                let l = m.name.to_ascii_lowercase();
+                l.contains("body") || l.contains("skin")
+            })
+            .or_else(|| meshes.first());
+
+        let Some(skin_mesh) = skin else {
+            println!("qa-clip [SKIP] no meshes loaded");
+            return Ok(());
+        };
+
+        let others: Vec<&Mesh> = meshes
+            .iter()
+            .filter(|m| m.name != skin_mesh.name)
+            .collect();
+
+        if others.is_empty() {
+            println!(
+                "qa-clip [SKIP] only 1 mesh ('{}') — need at least skin + 1 cloth/hair mesh",
+                skin_mesh.name
+            );
+            return Ok(());
+        }
+
+        let proximity_m = (cli.qa_margin_mm / 1000.0).max(0.001);
+        println!(
+            "qa-clip — skin='{}' ({} verts) vs {} layer(s), margin={:.1} mm",
+            skin_mesh.name,
+            skin_mesh.vertices.len(),
+            others.len(),
+            cli.qa_margin_mm
+        );
+        for other in others {
+            let report = hcs_qa::detect_skin_cloth_clipping(skin_mesh, other, proximity_m);
+            let status = if report.clipping_vertices == 0 {
+                "PASS"
+            } else {
+                "FAIL"
+            };
+            println!(
+                "  [{status}] {} -> {} clipping verts | max_pen={:.2} mm | suggested_pushout={:.2} mm",
+                report.cloth_mesh,
+                report.clipping_vertices,
+                report.max_penetration_mm,
+                report.suggested_pushout_mm
+            );
+            for hit in report.sample_hits.iter().take(3) {
+                println!(
+                    "     • v{} ({}) pos=({:.3}, {:.3}, {:.3}) pen={:.2} mm",
+                    hit.skin_vertex_index,
+                    hit.body_zone,
+                    hit.position[0],
+                    hit.position[1],
+                    hit.position[2],
+                    hit.penetration_mm
+                );
+            }
         }
         return Ok(());
     }
