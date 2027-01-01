@@ -20,13 +20,17 @@ use winit::window::{Window, WindowId};
     about = "HoYo Character Studio — Genshin/HoYoverse-style NPR 3D viewport"
 )]
 struct Cli {
-    /// Optional path to an .obj, .gltf, or .glb character mesh
+    /// Optional path to a .vlad, .obj, .gltf, or .glb character mesh
     #[arg(short, long)]
     mesh: Option<PathBuf>,
 
     /// Normalize loaded mesh height to target meters (e.g. 1.68)
     #[arg(long)]
     normalize_height: Option<f32>,
+
+    /// Export loaded mesh(es) into a native .vlad v1 binary file and exit
+    #[arg(long)]
+    export_vlad: Option<PathBuf>,
 
     /// Headless inspection mode: load mesh, print stats, and exit
     #[arg(long)]
@@ -410,6 +414,33 @@ fn main() -> Result<()> {
     env_logger::init();
     let cli = Cli::parse();
     let meshes = load_initial_meshes(&cli)?;
+
+    if let Some(out_path) = &cli.export_vlad {
+        let name = out_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("character")
+            .to_string();
+        let manifest = hcs_core::CharacterManifest {
+            schema_version: "0.1.0".into(),
+            name,
+            archetype: hcs_core::Archetype::MediumFemale,
+            scale_meters: cli.normalize_height.unwrap_or(1.68),
+            slots: hcs_core::CharacterSlots::default(),
+            npr: hcs_core::NprManifestConfig::default(),
+        };
+        let doc = hcs_io::VladDocument {
+            manifest: Some(manifest),
+            meshes,
+        };
+        hcs_io::write_vlad(out_path, &doc)?;
+        println!(
+            "Exported {} mesh(es) to {}",
+            doc.meshes.len(),
+            out_path.display()
+        );
+        return Ok(());
+    }
 
     if cli.inspect {
         println!("hoyo-char-studio (inspect mode) — {} mesh(es)", meshes.len());

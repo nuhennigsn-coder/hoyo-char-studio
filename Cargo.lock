@@ -1042,9 +1042,11 @@ dependencies = [
 name = "hcs-io"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "glam",
  "gltf",
  "hcs-core",
+ "serde_json",
  "thiserror 2.0.30",
  "tobj",
 ]

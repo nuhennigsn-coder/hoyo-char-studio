@@ -1,7 +1,11 @@
+pub mod vlad;
+
 use glam::{Vec2, Vec3};
 use hcs_core::{Mesh, Vertex};
 use std::path::Path;
 use thiserror::Error;
+
+pub use vlad::{read_vlad, write_vlad, VladDocument, VladError};
 
 #[derive(Debug, Error)]
 pub enum IoError {
@@ -11,11 +15,13 @@ pub enum IoError {
     Obj(#[from] tobj::LoadError),
     #[error("failed to load glTF/GLB: {0}")]
     Gltf(#[from] gltf::Error),
+    #[error("failed to load VLAD: {0}")]
+    Vlad(#[from] VladError),
     #[error("mesh file contains no renderable geometry")]
     EmptyScene,
 }
 
-/// Loads one or more meshes from `.obj`, `.gltf`, or `.glb`.
+/// Loads one or more meshes from `.vlad`, `.obj`, `.gltf`, or `.glb`.
 pub fn load_meshes(path: impl AsRef<Path>) -> Result<Vec<Mesh>, IoError> {
     let path = path.as_ref();
     let ext = path
@@ -25,6 +31,7 @@ pub fn load_meshes(path: impl AsRef<Path>) -> Result<Vec<Mesh>, IoError> {
         .unwrap_or_default();
 
     let meshes = match ext.as_str() {
+        "vlad" => read_vlad(path)?.meshes,
         "obj" => load_obj(path)?,
         "gltf" | "glb" => load_gltf(path)?,
         other => return Err(IoError::UnsupportedFormat(other.to_string())),
