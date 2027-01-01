@@ -111,6 +111,8 @@ def audit_vrm(path: Path) -> tuple[bool, list[tuple[str, bool, str]]]:
     exts = set(gltf.get("extensionsUsed", []))
     vrm_ok = {"VRMC_vrm", "VRMC_materials_mtoon", "VRMC_springBone"}.issubset(exts)
     results.append(("GATE_VRM1_SCHEMA", vrm_ok, f"extensions={sorted(exts)}"))
+    springs = gltf.get("extensions", {}).get("VRMC_springBone", {}).get("springs", [])
+    results.append(("GATE_SPRING_CHAINS", len(springs) >= 4, f"spring_chains={len(springs)} (req: >=4)"))
 
     all_pass = all(ok for _, ok, _ in results)
     return all_pass, results

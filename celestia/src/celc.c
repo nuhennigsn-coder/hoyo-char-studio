@@ -757,6 +757,11 @@ enum {
     J_UARM_R, J_LARM_R, J_HAND_R,
     J_ULEG_L, J_LLEG_L, J_FOOT_L,
     J_ULEG_R, J_LLEG_R, J_FOOT_R,
+    // Secondary SpringBone chains (Desafío 14)
+    J_HAIR_B1, J_HAIR_B2,
+    J_HAIR_L1, J_HAIR_L2,
+    J_HAIR_R1, J_HAIR_R2,
+    J_TAIL_1,  J_TAIL_2,
     NUM_JOINTS
 };
 
@@ -787,6 +792,16 @@ static void build_humanoid_skeleton(float H, JointDef joints[NUM_JOINTS]) {
     joints[J_ULEG_R] = (JointDef){ "UpperLeg_R",   J_HIPS,   v3(-H * 0.056f, H * 0.49f, 0.0f) };
     joints[J_LLEG_R] = (JointDef){ "LowerLeg_R",   J_ULEG_R, v3(-H * 0.056f, H * 0.26f, 0.0f) };
     joints[J_FOOT_R] = (JointDef){ "Foot_R",       J_LLEG_R, v3(-H * 0.056f, H * 0.045f, 0.0f) };
+
+    // Secondary SpringBone chains
+    joints[J_HAIR_B1] = (JointDef){ "J_Sec_HairBack_1", J_HEAD,    v3( 0.0f,       H * 0.84f, -H * 0.075f) };
+    joints[J_HAIR_B2] = (JointDef){ "J_Sec_HairBack_2", J_HAIR_B1, v3( 0.0f,       H * 0.68f, -H * 0.090f) };
+    joints[J_HAIR_L1] = (JointDef){ "J_Sec_HairL_1",    J_HEAD,    v3( H * 0.085f, H * 0.84f, -H * 0.030f) };
+    joints[J_HAIR_L2] = (JointDef){ "J_Sec_HairL_2",    J_HAIR_L1, v3( H * 0.115f, H * 0.64f, -H * 0.040f) };
+    joints[J_HAIR_R1] = (JointDef){ "J_Sec_HairR_1",    J_HEAD,    v3(-H * 0.085f, H * 0.84f, -H * 0.030f) };
+    joints[J_HAIR_R2] = (JointDef){ "J_Sec_HairR_2",    J_HAIR_R1, v3(-H * 0.115f, H * 0.64f, -H * 0.040f) };
+    joints[J_TAIL_1]  = (JointDef){ "J_Sec_BackTail_1", J_HIPS,    v3( 0.0f,       H * 0.48f, -H * 0.095f) };
+    joints[J_TAIL_2]  = (JointDef){ "J_Sec_BackTail_2", J_TAIL_1,  v3( 0.0f,       H * 0.28f, -H * 0.130f) };
 }
 
 #define MAX_SUBMESHES    24
@@ -1878,7 +1893,12 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
            "}}},\"VRMC_springBone\":{\"specVersion\":\"1.0\",\"colliders\":["
            "{\"node\":5,\"shape\":{\"sphere\":{\"offset\":[0.0,0.06,0.0],\"radius\":0.11}}},"
            "{\"node\":3,\"shape\":{\"capsule\":{\"offset\":[0.0,0.0,0.0],\"radius\":0.11,\"tail\":[0.0,0.14,0.0]}}}"
-           "],\"colliderGroups\":[{\"name\":\"BodyColliders\",\"colliders\":[0,1]}],\"springs\":[]}},");
+           "],\"colliderGroups\":[{\"name\":\"BodyColliders\",\"colliders\":[0,1]}],\"springs\":["
+           "{\"name\":\"HairBack\",\"joints\":[{\"node\":18,\"hitRadius\":0.03,\"stiffness\":0.8,\"dragForce\":0.35,\"gravityPower\":0.25},{\"node\":19,\"hitRadius\":0.025,\"stiffness\":0.6,\"dragForce\":0.35,\"gravityPower\":0.3}],\"colliderGroups\":[0]},"
+           "{\"name\":\"HairLeft\",\"joints\":[{\"node\":20,\"hitRadius\":0.03,\"stiffness\":0.85,\"dragForce\":0.35,\"gravityPower\":0.25},{\"node\":21,\"hitRadius\":0.025,\"stiffness\":0.65,\"dragForce\":0.35,\"gravityPower\":0.3}],\"colliderGroups\":[0]},"
+           "{\"name\":\"HairRight\",\"joints\":[{\"node\":22,\"hitRadius\":0.03,\"stiffness\":0.85,\"dragForce\":0.35,\"gravityPower\":0.25},{\"node\":23,\"hitRadius\":0.025,\"stiffness\":0.65,\"dragForce\":0.35,\"gravityPower\":0.3}],\"colliderGroups\":[0]},"
+           "{\"name\":\"BackTail\",\"joints\":[{\"node\":24,\"hitRadius\":0.035,\"stiffness\":0.6,\"dragForce\":0.4,\"gravityPower\":0.35},{\"node\":25,\"hitRadius\":0.03,\"stiffness\":0.45,\"dragForce\":0.4,\"gravityPower\":0.4}],\"colliderGroups\":[0]}"
+           "]}},");
     }
     JP("\"scene\":0,\"scenes\":[{\"name\":\"CelestiaScene\",\"nodes\":[0,1]}],");
 

@@ -1,5 +1,5 @@
 CC      = gcc
-CFLAGS  = -std=gnu2x -O3 -march=native -Wall -Wextra
+CFLAGS  = -std=gnu2x -O3 -march=native -funroll-loops -Wall -Wextra
 LDFLAGS = -lm
 
 all: celc
