@@ -41,8 +41,10 @@ struct Cli {
     inspect: bool,
 }
 
-fn load_initial_scene(cli: &Cli) -> Result<(Vec<Mesh>, Vec<hcs_io::VladTexture>)> {
-    let (mut meshes, textures) = match &cli.mesh {
+fn load_initial_scene(
+    cli: &Cli,
+) -> Result<(Vec<Mesh>, Vec<hcs_core::MorphTarget>, Vec<hcs_io::VladTexture>)> {
+    let (mut meshes, morphs, textures) = match &cli.mesh {
         Some(path) => {
             let is_vlad = path
                 .extension()
@@ -51,15 +53,15 @@ fn load_initial_scene(cli: &Cli) -> Result<(Vec<Mesh>, Vec<hcs_io::VladTexture>)
                 .unwrap_or(false);
             if is_vlad {
                 let doc = hcs_io::read_vlad(path)?;
-                (doc.meshes, doc.textures)
+                (doc.meshes, doc.morphs, doc.textures)
             } else {
-                (hcs_io::load_meshes(path)?, Vec::new())
+                (hcs_io::load_meshes(path)?, Vec::new(), Vec::new())
             }
         }
         None => {
             let mut sphere = Mesh::uv_sphere(0.45, 48, 32);
             sphere.normalize_height(1.68);
-            (vec![sphere], Vec::new())
+            (vec![sphere], Vec::new(), Vec::new())
         }
     };
 
@@ -69,7 +71,7 @@ fn load_initial_scene(cli: &Cli) -> Result<(Vec<Mesh>, Vec<hcs_io::VladTexture>)
         }
     }
 
-    Ok((meshes, textures))
+    Ok((meshes, morphs, textures))
 }
 
 fn match_albedo_texture<'a>(
@@ -123,6 +125,7 @@ struct GpuState {
 
 struct StudioApp {
     initial_meshes: Vec<Mesh>,
+    morphs: Vec<hcs_core::MorphTarget>,
     initial_textures: Vec<hcs_io::VladTexture>,
     face_sdf_pgm: Option<PathBuf>,
     camera: OrbitCamera,
@@ -135,6 +138,7 @@ struct StudioApp {
 impl StudioApp {
     fn new(
         initial_meshes: Vec<Mesh>,
+        morphs: Vec<hcs_core::MorphTarget>,
         initial_textures: Vec<hcs_io::VladTexture>,
         face_sdf_pgm: Option<PathBuf>,
     ) -> Self {
@@ -148,6 +152,7 @@ impl StudioApp {
         }
         Self {
             initial_meshes,
+            morphs,
             initial_textures,
             face_sdf_pgm,
             camera,
@@ -286,13 +291,15 @@ impl StudioApp {
 
         let raw_input = gpu.egui_state.take_egui_input(&gpu.window);
         let settings = &mut self.settings;
+        let morphs = &mut self.morphs;
         let mesh_count = gpu.meshes.len();
+        let mut morphs_dirty = false;
         let full_output = gpu.egui_ctx.run(raw_input, |ctx| {
             egui::SidePanel::left("npr_panel")
                 .default_width(270.0)
                 .show(ctx, |ui| {
                     ui.heading("HoYo Character Studio");
-                    ui.label(format!("Meshes loaded: {mesh_count}"));
+                    ui.label(format!("Meshes: {mesh_count} | Shape Keys: {}", morphs.len()));
                     ui.separator();
 
                     ui.label("Shader Mode");
@@ -337,7 +344,7 @@ impl StudioApp {
                             .text("Outline Width"),
                     );
 
-                    if settings.mode == ShaderMode::HairAngelRing {
+                    if settings.mode == ShaderMode::HairAngelRing || settings.mode == ShaderMode::Auto {
                         ui.separator();
                         ui.label("Hair Angel Ring");
                         ui.add(
@@ -368,8 +375,40 @@ impl StudioApp {
                         ui.label("Outline");
                         ui.color_edit_button_rgba_unmultiplied(&mut settings.outline_color);
                     });
+
+                    if !morphs.is_empty() {
+                        ui.separator();
+                        egui::CollapsingHeader::new(format!("Shape Keys ({})", morphs.len()))
+                            .default_open(true)
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                    for m in morphs.iter_mut() {
+                                        if ui
+                                            .add(
+                                                egui::Slider::new(&mut m.weight, 0.0..=1.0)
+                                                    .text(&m.name),
+                                            )
+                                            .changed()
+                                        {
+                                            morphs_dirty = true;
+                                        }
+                                    }
+                                });
+                            });
+                    }
                 });
         });
+
+        if morphs_dirty {
+            for (rest, gpu_mesh) in self.initial_meshes.iter().zip(gpu.meshes.iter()) {
+                let deformed = hcs_core::evaluate_morphs(rest, &self.morphs);
+                gpu.queue.write_buffer(
+                    &gpu_mesh.vertex_buffer,
+                    0,
+                    bytemuck::cast_slice(&deformed.vertices),
+                );
+            }
+        }
 
         gpu.egui_state
             .handle_platform_output(&gpu.window, full_output.platform_output);
@@ -500,7 +539,7 @@ impl ApplicationHandler for StudioApp {
 fn main() -> Result<()> {
     env_logger::init();
     let cli = Cli::parse();
-    let (meshes, textures) = load_initial_scene(&cli)?;
+    let (meshes, morphs, textures) = load_initial_scene(&cli)?;
 
     if let Some(out_path) = &cli.export_vlad {
         let name = out_path
@@ -519,12 +558,14 @@ fn main() -> Result<()> {
         let doc = hcs_io::VladDocument {
             manifest: Some(manifest),
             meshes,
+            morphs,
             textures,
         };
         hcs_io::write_vlad(out_path, &doc)?;
         println!(
-            "Exported {} mesh(es), {} texture(s) to {}",
+            "Exported {} mesh(es), {} shape key(s), {} texture(s) to {}",
             doc.meshes.len(),
+            doc.morphs.len(),
             doc.textures.len(),
             out_path.display()
         );
@@ -533,8 +574,9 @@ fn main() -> Result<()> {
 
     if cli.inspect {
         println!(
-            "hoyo-char-studio (inspect mode) — {} mesh(es), {} texture(s)",
+            "hoyo-char-studio (inspect mode) — {} mesh(es), {} shape key(s), {} texture(s)",
             meshes.len(),
+            morphs.len(),
             textures.len()
         );
         for m in &meshes {
@@ -556,6 +598,15 @@ fn main() -> Result<()> {
                 tex_label
             );
         }
+        if !morphs.is_empty() {
+            let preview: Vec<&str> = morphs.iter().take(8).map(|m| m.name.as_str()).collect();
+            println!(
+                "  - [Shape Keys] {} total (sample: {}{})",
+                morphs.len(),
+                preview.join(", "),
+                if morphs.len() > 8 { ", ..." } else { "" }
+            );
+        }
         if let Some(sdf) = textures.iter().find(|t| t.role == "face_sdf") {
             println!("  - [Face SDF] {} ({}x{})", sdf.name, sdf.width, sdf.height);
         }
@@ -563,7 +614,7 @@ fn main() -> Result<()> {
     }
 
     let event_loop = EventLoop::new()?;
-    let mut app = StudioApp::new(meshes, textures, cli.face_sdf);
+    let mut app = StudioApp::new(meshes, morphs, textures, cli.face_sdf);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

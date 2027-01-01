@@ -17,10 +17,12 @@ VLAD_MAGIC = b"VLAD"
 VLAD_VERSION = 1
 TAG_MFST = b"MFST"
 TAG_MESH = b"MESH"
+TAG_MRPH = b"MRPH"
 TAG_TXTR = b"TXTR"
 
 # 15 f32s = 60 bytes per vertex: pos(3), normal(3), smooth_normal(3), uv(2), color(4)
 VERTEX_STRUCT = struct.Struct("<3f3f3f2f4f")
+MORPH_DELTA_STRUCT = struct.Struct("<I3f")
 
 
 @dataclass
@@ -29,6 +31,15 @@ class VladMesh:
     # Each vertex is a 15-float tuple: (px,py,pz, nx,ny,nz, snx,sny,snz, u,v, r,g,b,a)
     vertices: list[tuple[float, ...]]
     indices: list[int]
+
+
+@dataclass
+class VladMorph:
+    mesh_name: str
+    name: str
+    weight: float
+    # Each delta is (vertex_index, dx, dy, dz)
+    deltas: list[tuple[int, float, float, float]]
 
 
 @dataclass
@@ -46,6 +57,7 @@ class VladTexture:
 class VladDocument:
     manifest: dict[str, Any] | None = None
     meshes: list[VladMesh] = field(default_factory=list)
+    morphs: list[VladMorph] = field(default_factory=list)
     textures: list[VladTexture] = field(default_factory=list)
 
 
@@ -159,12 +171,48 @@ def _decode_texture_chunk(payload: bytes) -> VladTexture:
     )
 
 
+def _encode_morph_chunk(morph: VladMorph) -> bytes:
+    mesh_b = morph.mesh_name.encode("utf-8")
+    name_b = morph.name.encode("utf-8")
+    parts = [
+        struct.pack("<I", len(mesh_b)),
+        mesh_b,
+        struct.pack("<I", len(name_b)),
+        name_b,
+        struct.pack("<fI", morph.weight, len(morph.deltas)),
+    ]
+    for d in morph.deltas:
+        parts.append(MORPH_DELTA_STRUCT.pack(*d))
+    return b"".join(parts)
+
+
+def _decode_morph_chunk(payload: bytes) -> VladMorph:
+    off = 0
+    (mlen,) = struct.unpack_from("<I", payload, off)
+    off += 4
+    mesh_name = payload[off : off + mlen].decode("utf-8")
+    off += mlen
+    (nlen,) = struct.unpack_from("<I", payload, off)
+    off += 4
+    name = payload[off : off + nlen].decode("utf-8")
+    off += nlen
+    weight, dcount = struct.unpack_from("<fI", payload, off)
+    off += 8
+    deltas = []
+    for _ in range(dcount):
+        deltas.append(MORPH_DELTA_STRUCT.unpack_from(payload, off))
+        off += MORPH_DELTA_STRUCT.size
+    return VladMorph(mesh_name=mesh_name, name=name, weight=weight, deltas=deltas)
+
+
 def write_vlad(path: str | Path, doc: VladDocument) -> None:
     chunks: list[tuple[bytes, bytes]] = []
     if doc.manifest is not None:
         chunks.append((TAG_MFST, json.dumps(doc.manifest).encode("utf-8")))
     for mesh in doc.meshes:
         chunks.append((TAG_MESH, _encode_mesh_chunk(mesh)))
+    for morph in doc.morphs:
+        chunks.append((TAG_MRPH, _encode_morph_chunk(morph)))
     for tex in doc.textures:
         chunks.append((TAG_TXTR, _encode_texture_chunk(tex)))
 
@@ -192,6 +240,8 @@ def read_vlad(path: str | Path) -> VladDocument:
                 doc.manifest = json.loads(payload.decode("utf-8"))
             elif tag == TAG_MESH:
                 doc.meshes.append(_decode_mesh_chunk(payload))
+            elif tag == TAG_MRPH:
+                doc.morphs.append(_decode_morph_chunk(payload))
             elif tag == TAG_TXTR:
                 doc.textures.append(_decode_texture_chunk(payload))
         return doc

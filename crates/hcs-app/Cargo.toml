@@ -9,6 +9,7 @@ hcs-core = { path = "../hcs-core" }
 hcs-io = { path = "../hcs-io" }
 hcs-npr = { path = "../hcs-npr" }
 anyhow.workspace = true
+bytemuck.workspace = true
 clap.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true

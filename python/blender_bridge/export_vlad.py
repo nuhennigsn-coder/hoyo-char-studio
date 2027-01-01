@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vlad_codec import (
     VladDocument,
     VladMesh,
+    VladMorph,
     VladTexture,
     compute_smooth_normals,
     read_vlad,
@@ -96,6 +97,7 @@ def export_from_blender(
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     vlad_meshes: list[VladMesh] = []
+    vlad_morphs: list[VladMorph] = []
 
     for obj in bpy.data.objects:
         if obj.type != "MESH" or obj.hide_viewport:
@@ -107,12 +109,14 @@ def export_from_blender(
         uv_layer = me.uv_layers.active.data if me.uv_layers.active else None
         world = eval_obj.matrix_world
         normal_mat = world.to_3x3().inverted_safe().transposed()
+        linear_mat = world.to_3x3()
 
         positions: list[tuple[float, float, float]] = []
         normals: list[tuple[float, float, float]] = []
         uvs: list[tuple[float, float]] = []
         indices: list[int] = []
         vert_map: dict[tuple[int, ...], int] = {}
+        orig_to_vlad: dict[int, list[int]] = {}
 
         for tri in me.loop_triangles:
             for loop_idx in tri.loops:
@@ -148,6 +152,7 @@ def export_from_blender(
                     normals.append(nrm)
                     uvs.append(uv)
                     indices.append(new_idx)
+                    orig_to_vlad.setdefault(loop.vertex_index, []).append(new_idx)
 
         smooth = compute_smooth_normals(positions, normals)
         vertices = [
@@ -155,6 +160,30 @@ def export_from_blender(
             for p, n, sn, uv in zip(positions, normals, smooth, uvs)
         ]
         vlad_meshes.append(VladMesh(name=obj.name, vertices=vertices, indices=indices))
+
+        sk = obj.data.shape_keys
+        if sk is not None and len(sk.key_blocks) > 1 and len(obj.data.vertices) == len(me.vertices):
+            basis = sk.key_blocks[0].data
+            for kb in sk.key_blocks[1:]:
+                deltas: list[tuple[int, float, float, float]] = []
+                for vi, vlad_indices in orig_to_vlad.items():
+                    diff = kb.data[vi].co - basis[vi].co
+                    if diff.length_squared < 1e-10:
+                        continue
+                    wdiff = linear_mat @ diff
+                    dx, dy, dz = float(wdiff.x), float(wdiff.z), float(-wdiff.y)
+                    for v_idx in vlad_indices:
+                        deltas.append((v_idx, dx, dy, dz))
+                if deltas:
+                    vlad_morphs.append(
+                        VladMorph(
+                            mesh_name=obj.name,
+                            name=kb.name,
+                            weight=float(kb.value),
+                            deltas=deltas,
+                        )
+                    )
+
         eval_obj.to_mesh_clear()
 
     vlad_textures = _extract_blender_textures() if include_textures else []
@@ -174,11 +203,16 @@ def export_from_blender(
     }
     write_vlad(
         out_path,
-        VladDocument(manifest=manifest, meshes=vlad_meshes, textures=vlad_textures),
+        VladDocument(
+            manifest=manifest,
+            meshes=vlad_meshes,
+            morphs=vlad_morphs,
+            textures=vlad_textures,
+        ),
     )
     print(
         f"[blender_bridge] Exported {len(vlad_meshes)} mesh(es), "
-        f"{len(vlad_textures)} texture(s) -> {out_path}"
+        f"{len(vlad_morphs)} shape key(s), {len(vlad_textures)} texture(s) -> {out_path}"
     )
 
 

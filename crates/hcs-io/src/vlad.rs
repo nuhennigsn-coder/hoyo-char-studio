@@ -1,4 +1,4 @@
-use hcs_core::{CharacterManifest, Mesh, Vertex};
+use hcs_core::{CharacterManifest, Mesh, MorphDelta, MorphTarget, Vertex};
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
@@ -9,6 +9,7 @@ pub const VLAD_VERSION: u16 = 1;
 
 pub const TAG_MFST: &[u8; 4] = b"MFST";
 pub const TAG_MESH: &[u8; 4] = b"MESH";
+pub const TAG_MRPH: &[u8; 4] = b"MRPH";
 pub const TAG_TXTR: &[u8; 4] = b"TXTR";
 
 #[derive(Debug, Error)]
@@ -43,6 +44,7 @@ pub struct VladTexture {
 pub struct VladDocument {
     pub manifest: Option<CharacterManifest>,
     pub meshes: Vec<Mesh>,
+    pub morphs: Vec<MorphTarget>,
     pub textures: Vec<VladTexture>,
 }
 
@@ -53,6 +55,7 @@ pub fn write_vlad(path: impl AsRef<Path>, doc: &VladDocument) -> Result<(), Vlad
 
     let chunk_count = (if doc.manifest.is_some() { 1u32 } else { 0u32 })
         + doc.meshes.len() as u32
+        + doc.morphs.len() as u32
         + doc.textures.len() as u32;
 
     // 16-byte header
@@ -70,6 +73,11 @@ pub fn write_vlad(path: impl AsRef<Path>, doc: &VladDocument) -> Result<(), Vlad
     for mesh in &doc.meshes {
         let payload = encode_mesh_chunk(mesh);
         write_chunk(&mut w, TAG_MESH, &payload)?;
+    }
+
+    for morph in &doc.morphs {
+        let payload = encode_morph_chunk(morph);
+        write_chunk(&mut w, TAG_MRPH, &payload)?;
     }
 
     for tex in &doc.textures {
@@ -104,6 +112,7 @@ pub fn read_vlad(path: impl AsRef<Path>) -> Result<VladDocument, VladError> {
 
     let mut manifest = None;
     let mut meshes = Vec::new();
+    let mut morphs = Vec::new();
     let mut textures = Vec::new();
 
     for _ in 0..chunk_count {
@@ -121,11 +130,14 @@ pub fn read_vlad(path: impl AsRef<Path>) -> Result<VladDocument, VladError> {
             TAG_MESH => {
                 meshes.push(decode_mesh_chunk(&payload)?);
             }
+            TAG_MRPH => {
+                morphs.push(decode_morph_chunk(&payload)?);
+            }
             TAG_TXTR => {
                 textures.push(decode_texture_chunk(&payload)?);
             }
             _ => {
-                // Forward-compatible: skip unknown chunks (MRPH, RIGP, QAMT, etc.)
+                // Forward-compatible: skip unknown chunks (RIGP, QAMT, etc.)
             }
         }
     }
@@ -133,7 +145,56 @@ pub fn read_vlad(path: impl AsRef<Path>) -> Result<VladDocument, VladError> {
     Ok(VladDocument {
         manifest,
         meshes,
+        morphs,
         textures,
+    })
+}
+
+fn encode_morph_chunk(morph: &MorphTarget) -> Vec<u8> {
+    let mesh_b = morph.mesh_name.as_bytes();
+    let name_b = morph.name.as_bytes();
+    let mut buf = Vec::with_capacity(16 + mesh_b.len() + name_b.len() + morph.deltas.len() * 16);
+    buf.extend_from_slice(&(mesh_b.len() as u32).to_le_bytes());
+    buf.extend_from_slice(mesh_b);
+    buf.extend_from_slice(&(name_b.len() as u32).to_le_bytes());
+    buf.extend_from_slice(name_b);
+    buf.extend_from_slice(&morph.weight.to_le_bytes());
+    buf.extend_from_slice(&(morph.deltas.len() as u32).to_le_bytes());
+    for d in &morph.deltas {
+        buf.extend_from_slice(&d.vertex_index.to_le_bytes());
+        buf.extend_from_slice(&d.delta_pos[0].to_le_bytes());
+        buf.extend_from_slice(&d.delta_pos[1].to_le_bytes());
+        buf.extend_from_slice(&d.delta_pos[2].to_le_bytes());
+    }
+    buf
+}
+
+fn decode_morph_chunk(payload: &[u8]) -> Result<MorphTarget, VladError> {
+    let mut cursor = payload;
+    let mesh_len = take_u32(&mut cursor)? as usize;
+    let mesh_name = String::from_utf8(take_bytes(&mut cursor, mesh_len)?.to_vec())?;
+    let name_len = take_u32(&mut cursor)? as usize;
+    let name = String::from_utf8(take_bytes(&mut cursor, name_len)?.to_vec())?;
+    let wb = take_bytes(&mut cursor, 4)?;
+    let weight = f32::from_le_bytes([wb[0], wb[1], wb[2], wb[3]]);
+    let delta_count = take_u32(&mut cursor)? as usize;
+    let mut deltas = Vec::with_capacity(delta_count);
+    for _ in 0..delta_count {
+        let vertex_index = take_u32(&mut cursor)?;
+        let db = take_bytes(&mut cursor, 12)?;
+        let dx = f32::from_le_bytes([db[0], db[1], db[2], db[3]]);
+        let dy = f32::from_le_bytes([db[4], db[5], db[6], db[7]]);
+        let dz = f32::from_le_bytes([db[8], db[9], db[10], db[11]]);
+        deltas.push(MorphDelta {
+            vertex_index,
+            delta_pos: [dx, dy, dz],
+        });
+    }
+    Ok(MorphTarget {
+        mesh_name,
+        name,
+        weight,
+        deltas,
     })
 }
 
@@ -294,9 +355,19 @@ mod tests {
             data: vec![0x50, 0x35, 0x0A],
         };
 
+        let morph = MorphTarget::new(
+            "uv_sphere",
+            "Smile",
+            vec![MorphDelta {
+                vertex_index: 0,
+                delta_pos: [0.0, 0.01, 0.005],
+            }],
+        );
+
         let doc = VladDocument {
             manifest: Some(manifest),
             meshes: vec![sphere.clone()],
+            morphs: vec![morph.clone()],
             textures: vec![tex.clone()],
         };
 
@@ -307,6 +378,8 @@ mod tests {
 
         assert_eq!(loaded.manifest.as_ref().unwrap().name, "Genshin_Test");
         assert_eq!(loaded.meshes.len(), 1);
+        assert_eq!(loaded.morphs.len(), 1);
+        assert_eq!(loaded.morphs[0], morph);
         assert_eq!(loaded.textures.len(), 1);
         assert_eq!(loaded.textures[0], tex);
         assert_eq!(loaded.meshes[0].vertices.len(), sphere.vertices.len());
