@@ -372,6 +372,8 @@ impl StudioApp {
                         ShaderMode::HairAngelRing,
                         ShaderMode::EyeParallax,
                         ShaderMode::StockingFresnel,
+                        ShaderMode::MatcapMetal,
+                        ShaderMode::GemVision,
                     ] {
                         ui.selectable_value(&mut settings.mode, mode, mode.label());
                     }

@@ -10,6 +10,8 @@ pub const INVERTED_HULL_WGSL: &str = include_str!("../../../shaders/inverted_hul
 pub const HAIR_ANGEL_RING_WGSL: &str = include_str!("../../../shaders/hair_angel_ring.wgsl");
 pub const EYE_PARALLAX_WGSL: &str = include_str!("../../../shaders/eye_parallax.wgsl");
 pub const STOCKING_FRESNEL_WGSL: &str = include_str!("../../../shaders/stocking_fresnel.wgsl");
+pub const MATCAP_METAL_WGSL: &str = include_str!("../../../shaders/matcap_metal.wgsl");
+pub const GEM_VISION_WGSL: &str = include_str!("../../../shaders/gem_vision.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -237,6 +239,8 @@ pub struct NprRenderer {
     eye_parallax_pipeline: wgpu::RenderPipeline,
     eye_through_hair_pipeline: wgpu::RenderPipeline,
     stocking_fresnel_pipeline: wgpu::RenderPipeline,
+    matcap_metal_pipeline: wgpu::RenderPipeline,
+    gem_vision_pipeline: wgpu::RenderPipeline,
     outline_pipeline: wgpu::RenderPipeline,
     camera_buffer: wgpu::Buffer,
     npr_buffer: wgpu::Buffer,
@@ -452,6 +456,22 @@ impl NprRenderer {
             color_format,
             Some(wgpu::Face::Back),
         );
+        let matcap_metal_pipeline = create_pipeline(
+            device,
+            &main_pipeline_layout,
+            "matcap_metal",
+            MATCAP_METAL_WGSL,
+            color_format,
+            Some(wgpu::Face::Back),
+        );
+        let gem_vision_pipeline = create_pipeline(
+            device,
+            &main_pipeline_layout,
+            "gem_vision",
+            GEM_VISION_WGSL,
+            color_format,
+            Some(wgpu::Face::Back),
+        );
         let outline_pipeline = create_pipeline(
             device,
             &outline_pipeline_layout,
@@ -470,6 +490,8 @@ impl NprRenderer {
             eye_parallax_pipeline,
             eye_through_hair_pipeline,
             stocking_fresnel_pipeline,
+            matcap_metal_pipeline,
+            gem_vision_pipeline,
             outline_pipeline,
             camera_buffer,
             npr_buffer,
@@ -561,6 +583,8 @@ impl NprRenderer {
                 ShaderMode::HairAngelRing => &self.hair_angel_ring_pipeline,
                 ShaderMode::EyeParallax => &self.eye_parallax_pipeline,
                 ShaderMode::StockingFresnel => &self.stocking_fresnel_pipeline,
+                ShaderMode::MatcapMetal => &self.matcap_metal_pipeline,
+                ShaderMode::GemVision => &self.gem_vision_pipeline,
                 ShaderMode::RampCel | ShaderMode::Auto => &self.ramp_cel_pipeline,
             };
             let albedo_bg = mesh

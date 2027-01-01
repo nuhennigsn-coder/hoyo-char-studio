@@ -8,6 +8,8 @@ pub enum ShaderMode {
     HairAngelRing,
     EyeParallax,
     StockingFresnel,
+    MatcapMetal,
+    GemVision,
 }
 
 impl ShaderMode {
@@ -19,6 +21,8 @@ impl ShaderMode {
             ShaderMode::HairAngelRing => "Hair Angel Ring",
             ShaderMode::EyeParallax => "Eye Parallax (Jewel Iris)",
             ShaderMode::StockingFresnel => "Stocking Fresnel",
+            ShaderMode::MatcapMetal => "MatCap Metal (Gold/Armor)",
+            ShaderMode::GemVision => "Gem / Vision (Fresnel Crystal)",
         }
     }
 
@@ -36,6 +40,23 @@ impl ShaderMode {
             || mesh_name.contains('眼')
         {
             ShaderMode::EyeParallax
+        } else if lower.contains("gem")
+            || lower.contains("vision")
+            || lower.contains("crystal")
+            || lower.contains("jewel")
+            || mesh_name.contains('宝')
+            || mesh_name.contains('晶')
+        {
+            ShaderMode::GemVision
+        } else if lower.contains("metal")
+            || lower.contains("gold")
+            || lower.contains("armor")
+            || lower.contains("buckle")
+            || lower.contains("brooch")
+            || mesh_name.contains('金')
+            || mesh_name.contains("发饰")
+        {
+            ShaderMode::MatcapMetal
         } else if lower.contains("stocking")
             || lower.contains("tight")
             || lower.contains("sock")
