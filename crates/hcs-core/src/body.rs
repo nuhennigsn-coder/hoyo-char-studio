@@ -117,14 +117,32 @@ impl BodyProportions {
             head_scale: 0.96,
             shoulder_width: 1.05,
             arm_thickness: 1.02,
-            bust_scale: 0.94,
+            bust_scale: 0.72,
             waist_scale: 0.96,
             hip_scale: 0.96,
-            glute_scale: 1.02,
-            thigh_scale: 1.00,
-            calf_scale: 1.00,
+            glute_scale: 0.92,
+            thigh_scale: 0.96,
+            calf_scale: 0.98,
             leg_length: 1.03,
-            s_curve_strength: 0.95,
+            s_curve_strength: 0.85,
+        }
+    }
+
+    /// Tall, slender woman with small chest (1.72 m, natural athletic anime silhouette).
+    pub fn tall_slender() -> Self {
+        Self {
+            height_m: 1.72,
+            head_scale: 0.93,
+            shoulder_width: 0.98,
+            arm_thickness: 0.94,
+            bust_scale: 0.52,
+            waist_scale: 0.98,
+            hip_scale: 0.92,
+            glute_scale: 0.82,
+            thigh_scale: 0.92,
+            calf_scale: 0.94,
+            leg_length: 1.05,
+            s_curve_strength: 0.80,
         }
     }
 
@@ -136,6 +154,7 @@ impl BodyProportions {
             "short_curvy" => Some(Self::short_curvy()),
             "tall_curvy" => Some(Self::tall_curvy()),
             "athletic_slim" => Some(Self::athletic_slim()),
+            "tall_slender" => Some(Self::tall_slender()),
             _ => None,
         }
     }
@@ -159,14 +178,14 @@ pub fn sculpt_anime_body(base: &Mesh, props: &BodyProportions) -> Mesh {
     let p_head = props.head_scale.clamp(0.85, 1.20);
     let p_shld = props.shoulder_width.clamp(0.85, 1.20);
     let p_arm = props.arm_thickness.clamp(0.80, 1.25);
-    let p_bust = props.bust_scale.clamp(0.75, 1.25);
+    let p_bust = props.bust_scale.clamp(0.45, 1.18);
     let p_waist = props.waist_scale.clamp(0.82, 1.20);
-    let p_hip = props.hip_scale.clamp(0.85, 1.20);
-    let p_glute = props.glute_scale.clamp(0.80, 1.25);
-    let p_thigh = props.thigh_scale.clamp(0.82, 1.22);
-    let p_calf = props.calf_scale.clamp(0.82, 1.20);
+    let p_hip = props.hip_scale.clamp(0.85, 1.18);
+    let p_glute = props.glute_scale.clamp(0.65, 1.18);
+    let p_thigh = props.thigh_scale.clamp(0.82, 1.18);
+    let p_calf = props.calf_scale.clamp(0.82, 1.18);
     let p_leg = props.leg_length.clamp(0.90, 1.12);
-    let p_scurve = props.s_curve_strength.clamp(0.0, 1.5);
+    let p_scurve = props.s_curve_strength.clamp(0.0, 1.3);
 
     let (min_b, max_b) = out.bounds();
     let min_y = min_b.y;
