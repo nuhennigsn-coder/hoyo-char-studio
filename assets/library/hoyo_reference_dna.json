@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "source": "Empirical audit of official HoYoverse PMX->VLAD corpus + HoYo_Expert_LowHeight_BigChest",
+  "model_count": 7,
+  "models": [
+    {
+      "name": "Asta",
+      "height_m": 20.474,
+      "meshes": 23,
+      "vertices": 26748,
+      "triangles": 32869,
+      "shape_keys": 0,
+      "shoulder_width_m": 6.095,
+      "waist_width_m": 5.686,
+      "hip_width_m": 7.277
+    },
+    {
+      "name": "Black_Swan",
+      "height_m": 21.743,
+      "meshes": 24,
+      "vertices": 28981,
+      "triangles": 38381,
+      "shape_keys": 0,
+      "shoulder_width_m": 6.502,
+      "waist_width_m": 5.975,
+      "hip_width_m": 7.802
+    },
+    {
+      "name": "Bronya",
+      "height_m": 20.638,
+      "meshes": 33,
+      "vertices": 30683,
+      "triangles": 36272,
+      "shape_keys": 0,
+      "shoulder_width_m": 5.832,
+      "waist_width_m": 5.773,
+      "hip_width_m": 5.61
+    },
+    {
+      "name": "Castorice",
+      "height_m": 21.806,
+      "meshes": 35,
+      "vertices": 39758,
+      "triangles": 52293,
+      "shape_keys": 0,
+      "shoulder_width_m": 5.532,
+      "waist_width_m": 6.035,
+      "hip_width_m": 7.776
+    },
+    {
+      "name": "Clara",
+      "height_m": 17.322,
+      "meshes": 21,
+      "vertices": 19869,
+      "triangles": 26677,
+      "shape_keys": 0,
+      "shoulder_width_m": 5.504,
+      "waist_width_m": 4.196,
+      "hip_width_m": 5.347
+    },
+    {
+      "name": "Dan_Heng",
+      "height_m": 21.847,
+      "meshes": 23,
+      "vertices": 23493,
+      "triangles": 28311,
+      "shape_keys": 0,
+      "shoulder_width_m": 8.245,
+      "waist_width_m": 4.54,
+      "hip_width_m": 4.822
+    },
+    {
+      "name": "body_real_anime_base",
+      "height_m": 1.523,
+      "meshes": 1,
+      "vertices": 68964,
+      "triangles": 129328,
+      "shape_keys": 0,
+      "shoulder_width_m": 0.67,
+      "waist_width_m": 0.201,
+      "hip_width_m": 0.361
+    }
+  ]
+}

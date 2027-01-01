@@ -23,6 +23,7 @@ from create_character import ARCHETYPE_HEIGHTS, GENSHIN_PALETTES, create_charact
 from director import direct_character
 from hcs_agent import apply_plan, describe_vlad, merge_vlads
 from lipsync import generate_lipsync
+from organic_body import sculpt_organic_body
 from style_extractor import extract_style_dna
 from vtex_tool import cmd_merge_atlas, cmd_pack, cmd_set_tier, cmd_unpack
 
@@ -280,6 +281,25 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_sculpt_body",
+        "description": "Organically sculpt a real 18-zone anime base body .vlad (height, bust, glutes, hips, waist, thighs, 2AM S-curve posture) without breaking quad topology.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["out_vlad"],
+            "properties": {
+                "in_vlad": {"type": "string", "description": "Optional base .vlad (defaults to assets/library/bodies/body_real_anime_base.vlad)"},
+                "out_vlad": {"type": "string"},
+                "height_m": {"type": "number", "default": 1.45},
+                "bust_scale": {"type": "number", "default": 1.35},
+                "glute_scale": {"type": "number", "default": 1.40},
+                "hip_scale": {"type": "number", "default": 1.18},
+                "waist_scale": {"type": "number", "default": 0.92},
+                "thigh_scale": {"type": "number", "default": 1.12},
+                "s_curve_strength": {"type": "number", "default": 1.0},
+            },
+        },
+    },
 ]
 
 
@@ -434,6 +454,19 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             args["prompt"],
             Path(args["out_dir"]),
             name=args.get("name", "Directed_Hero"),
+        )
+    if name == "vlad_sculpt_body":
+        in_p = Path(args["in_vlad"]) if args.get("in_vlad") else (REPO_ROOT / "assets/library/bodies/body_real_anime_base.vlad")
+        return sculpt_organic_body(
+            in_p,
+            Path(args["out_vlad"]),
+            height_m=float(args.get("height_m", 1.45)),
+            bust_scale=float(args.get("bust_scale", 1.35)),
+            glute_scale=float(args.get("glute_scale", 1.40)),
+            hip_scale=float(args.get("hip_scale", 1.18)),
+            waist_scale=float(args.get("waist_scale", 0.92)),
+            thigh_scale=float(args.get("thigh_scale", 1.12)),
+            s_curve_strength=float(args.get("s_curve_strength", 1.0)),
         )
     raise ValueError(f"Unknown tool: {name}")
 
