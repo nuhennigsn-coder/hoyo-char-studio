@@ -153,6 +153,7 @@ typedef struct {
     uint8_t     layer_idx;
     GarmentKind kind;
     uint32_t    color_hex;
+    uint32_t    lining_color_hex;
     bool        has_gold_trim;
     uint32_t    trim_color_hex;
     QLength64   trim_width_q;
@@ -399,7 +400,7 @@ static void skip_braces(Parser* p) {
     } while (depth > 0 && p->cur.kind != TOK_EOF);
 }
 
-static uint32_t parse_material_color(Parser* p, const SemaCharacterIR* ir, uint32_t fallback) {
+static uint32_t parse_material_color(Parser* p, const SemaCharacterIR* ir, uint32_t fallback, uint32_t* out_lining) {
     uint32_t col = fallback;
     lex_next(p); // material preset name
     if (p->cur.kind == TOK_LPAREN) {
@@ -407,6 +408,10 @@ static uint32_t parse_material_color(Parser* p, const SemaCharacterIR* ir, uint3
         while (!p->err && p->cur.kind != TOK_RPAREN && p->cur.kind != TOK_EOF) {
             Token mk = p->cur; lex_next(p); p_expect(p, TOK_COLON, "Expected ':'.");
             if (t_eq(mk, "color")) col = parse_color_val(p, ir);
+            else if (t_eq(mk, "lining_color")) {
+                uint32_t lc = parse_color_val(p, ir);
+                if (out_lining) *out_lining = lc;
+            }
             else if (t_eq(mk, "outline")) (void)parse_color_val(p, ir);
             else lex_next(p);
             if (p->cur.kind == TOK_COMMA) lex_next(p);
@@ -684,7 +689,8 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                                     p_expect(&p, TOK_RPAREN, "Expected ')'.");
                                 }
                             } else if (t_eq(lk, "material")) {
-                                gl->color_hex = parse_material_color(&p, ir, gl->color_hex);
+                                gl->lining_color_hex = 0x2A1832u; // default contrasting inner lining
+                                gl->color_hex = parse_material_color(&p, ir, gl->color_hex, &gl->lining_color_hex);
                             } else if (t_eq(lk, "physics")) {
                                 gl->has_physics = true;
                                 lex_next(&p);
@@ -705,7 +711,7 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                     if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token sk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
-                        if (t_eq(sk, "material")) ir->sleeves_color_hex = parse_material_color(&p, ir, ir->sleeves_color_hex);
+                        if (t_eq(sk, "material")) ir->sleeves_color_hex = parse_material_color(&p, ir, ir->sleeves_color_hex, NULL);
                         else { lex_next(&p); if (p.cur.kind == TOK_LPAREN) skip_parens(&p); }
                     }
                     p_expect(&p, TOK_RBRACE, "Expected '}'.");
@@ -715,7 +721,7 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                     if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token lk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
-                        if (t_eq(lk, "material")) ir->stockings_color_hex = parse_material_color(&p, ir, ir->stockings_color_hex);
+                        if (t_eq(lk, "material")) ir->stockings_color_hex = parse_material_color(&p, ir, ir->stockings_color_hex, NULL);
                         else { lex_next(&p); if (p.cur.kind == TOK_LPAREN) skip_parens(&p); }
                     }
                     p_expect(&p, TOK_RBRACE, "Expected '}'.");
@@ -725,7 +731,7 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                     if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token fk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
-                        if (t_eq(fk, "material")) ir->boots_color_hex = parse_material_color(&p, ir, ir->boots_color_hex);
+                        if (t_eq(fk, "material")) ir->boots_color_hex = parse_material_color(&p, ir, ir->boots_color_hex, NULL);
                         else { lex_next(&p); if (p.cur.kind == TOK_LPAREN) skip_parens(&p); }
                     }
                     p_expect(&p, TOK_RBRACE, "Expected '}'.");
@@ -804,7 +810,7 @@ static void build_humanoid_skeleton(float H, JointDef joints[NUM_JOINTS]) {
     joints[J_TAIL_2]  = (JointDef){ "J_Sec_BackTail_2", J_TAIL_1,  v3( 0.0f,       H * 0.28f, -H * 0.130f) };
 }
 
-#define MAX_SUBMESHES    24
+#define MAX_SUBMESHES    32
 #define MAX_SOA_VERTS    98304
 #define MAX_SOA_INDICES  393216
 
@@ -1095,7 +1101,8 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
             float r_thigh = H * 0.028f * smoothstepf(0.42f, 1.0f, t);
             float r_calf  = H * 0.012f * gaussf(t, 0.34f, 0.15f);
             float r_ankle = H * 0.017f;
-            float r = r_ankle + r_thigh + r_calf;
+            float squeeze = ir->has_stockings ? (-0.0009f * gaussf(t, 0.78f, 0.025f) + 0.0006f * gaussf(t, 0.825f, 0.03f)) : 0.0f;
+            float r = r_ankle + r_thigh + r_calf + squeeze;
             float z_foot = (t < 0.08f) ? H * 0.042f * (1.0f - t / 0.08f) : 0.0f;
 
             for (uint32_t iu = 0; iu <= seg_u; iu++) {
@@ -1507,7 +1514,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             for (uint32_t i = 0; i < 10; i++) push_tri(mesh, pup, pc, pc + 1 + i, pc + 2 + i);
         }
 
-        // 6d. White Specular Catchlight
+        // 6d. Dual White Specular Catchlights (primary upper-left + secondary lower-right)
         CelSubMesh* hlt = begin_submesh(mesh, "Face_EyeHighlight", 0xFFFFFFu, 0.05f, 0.0f);
         for (int side = -1; side <= 1; side += 2) {
             Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
@@ -1519,6 +1526,16 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 push_vert(mesh, hlt, v3_add(hp, v3(hr * cosf(a), hr * sinf(a), 0.0f)), en, 0.5f, 0.5f);
             }
             for (uint32_t i = 0; i < 8; i++) push_tri(mesh, hlt, hc, hc + 1 + i, hc + 2 + i);
+
+            // Secondary catchlight (lower-right sparkle)
+            Vec3 hp2 = v3_add(ep, v3(ew * 0.20f, -eh * 0.26f, H * 0.0022f));
+            float hr2 = ew * 0.08f;
+            uint32_t hc2 = push_vert(mesh, hlt, hp2, en, 0.5f, 0.5f);
+            for (uint32_t i = 0; i <= 8; i++) {
+                float a = (float)i / 8.0f * 2.0f * (float)M_PI;
+                push_vert(mesh, hlt, v3_add(hp2, v3(hr2 * cosf(a), hr2 * sinf(a), 0.0f)), en, 0.5f, 0.5f);
+            }
+            for (uint32_t i = 0; i < 8; i++) push_tri(mesh, hlt, hc2, hc2 + 1 + i, hc2 + 2 + i);
         }
 
         // 6e. 3D Thick Upper Eyelashes
@@ -1742,8 +1759,6 @@ static void build_swallowtail_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, 
 }
 
 static void build_draped_cape_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, const SemaGarmentLayer* gl) {
-    char mname[32]; snprintf(mname, sizeof(mname), "Layer%u_DrapedCape", gl->layer_idx);
-    CelSubMesh* sub = begin_submesh(mesh, mname, gl->color_hex, 0.44f, 0.04f);
     const float H = qlen_to_f32(ir->height_q);
     const uint32_t cols = 24, rows = 26, st = cols + 1;
     float y_top = H * 0.812f;
@@ -1752,6 +1767,10 @@ static void build_draped_cape_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, 
     float x_max = (gl->cape_side == -1) ? H * 0.015f :  H * 0.115f;
 
     for (int face = 0; face < 2; face++) {
+        char mname[32];
+        snprintf(mname, sizeof(mname), face == 0 ? "Layer%u_DrapedCape" : "Layer%u_CapeLining", gl->layer_idx);
+        uint32_t col = (face == 0) ? gl->color_hex : (gl->lining_color_hex ? gl->lining_color_hex : 0x2A1832u);
+        CelSubMesh* sub = begin_submesh(mesh, mname, col, 0.44f, 0.04f);
         uint32_t base = sub->vert_count;
         float z_off = (face == 0) ? -0.0022f : 0.0f;
         float nz_s  = (face == 0) ? -1.0f : 1.0f;
