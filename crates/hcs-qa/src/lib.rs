@@ -1,3 +1,8 @@
+pub mod stress_pose;
+pub use stress_pose::{
+    deform_mesh_for_pose, run_stress_pose_qa, PoseQaResult, StressPosePreset, StressPoseSuiteReport,
+};
+
 use glam::Vec3;
 use hcs_core::Mesh;
 use serde::{Deserialize, Serialize};

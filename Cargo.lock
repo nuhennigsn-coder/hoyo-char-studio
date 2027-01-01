@@ -1025,6 +1025,7 @@ dependencies = [
  "hcs-qa",
  "log",
  "pollster",
+ "serde_json",
  "wgpu",
  "winit",
 ]
@@ -1081,6 +1082,17 @@ dependencies = [
  "glam",
  "hcs-core",
  "serde",
+]
+
+[[package]]
+name = "hcs-wasm"
+version = "0.1.0"
+dependencies = [
+ "hcs-core",
+ "hcs-io",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

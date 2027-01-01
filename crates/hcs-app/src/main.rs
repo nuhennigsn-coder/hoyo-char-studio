@@ -60,7 +60,11 @@ struct Cli {
     #[arg(long)]
     qa_fix_clip: Option<PathBuf>,
 
-    /// Proximity radius in millimeters for --qa-clip (default: 15.0 mm)
+    /// Run 6-pose anatomical stress-test QA suite (A-Pose, T-Pose, Overhead, Deep Squat, High Kick, Torso Twist) and output JSON
+    #[arg(long)]
+    qa_stress_poses: bool,
+
+    /// Proximity radius in millimeters for --qa-clip / --qa-stress-poses (default: 15.0 mm)
     #[arg(long, default_value_t = 15.0)]
     qa_margin_mm: f32,
 
@@ -792,6 +796,26 @@ fn main() -> Result<()> {
                 );
             }
         }
+        return Ok(());
+    }
+
+    if cli.qa_stress_poses {
+        let skin_mesh = meshes
+            .iter()
+            .find(|m| {
+                let l = m.name.to_ascii_lowercase();
+                l.contains("body") || l.contains("skin") || l.contains("体") || l.contains("肌")
+            })
+            .unwrap_or(&meshes[0]);
+        let others: Vec<&Mesh> = meshes
+            .iter()
+            .filter(|m| m.name != skin_mesh.name)
+            .collect();
+        let (min, max) = skin_mesh.bounds();
+        let height = (max.y - min.y).max(0.5);
+        let proximity_m = (cli.qa_margin_mm / 1000.0).max(0.001);
+        let report = hcs_qa::run_stress_pose_qa(skin_mesh, &others, height, proximity_m);
+        println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
     }
 

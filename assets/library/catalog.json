@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.0.0",
+  "description": "HoYo Character Studio modular .vlad starter library",
+  "part_count": 9,
+  "parts": [
+    {
+      "id": "body_tall_female_168",
+      "category": "bodies",
+      "archetype": "tall_female",
+      "tags": [
+        "genshin",
+        "tall_female",
+        "1.68m"
+      ],
+      "path": "assets/library/bodies/body_tall_female_168.vlad",
+      "vertices": 200,
+      "triangles": 336,
+      "morphs": []
+    },
+    {
+      "id": "body_medium_female_158",
+      "category": "bodies",
+      "archetype": "medium_female",
+      "tags": [
+        "genshin",
+        "medium_female",
+        "1.58m"
+      ],
+      "path": "assets/library/bodies/body_medium_female_158.vlad",
+      "vertices": 200,
+      "triangles": 336,
+      "morphs": []
+    },
+    {
+      "id": "body_tall_male_180",
+      "category": "bodies",
+      "archetype": "tall_male",
+      "tags": [
+        "genshin",
+        "tall_male",
+        "1.80m"
+      ],
+      "path": "assets/library/bodies/body_tall_male_180.vlad",
+      "vertices": 200,
+      "triangles": 336,
+      "morphs": []
+    },
+    {
+      "id": "head_anime_standard",
+      "category": "heads",
+      "archetype": "universal",
+      "tags": [
+        "genshin",
+        "pmx_vowels",
+        "blink"
+      ],
+      "path": "assets/library/heads/head_anime_standard.vlad",
+      "vertices": 150,
+      "triangles": 240,
+      "morphs": [
+        "あ",
+        "い",
+        "う",
+        "え",
+        "お",
+        "まばたき"
+      ]
+    },
+    {
+      "id": "hair_hime_long",
+      "category": "hairs",
+      "archetype": "universal",
+      "tags": [
+        "long",
+        "hime",
+        "angel_ring"
+      ],
+      "path": "assets/library/hairs/hair_hime_long.vlad",
+      "vertices": 150,
+      "triangles": 240,
+      "morphs": []
+    },
+    {
+      "id": "hair_twintails",
+      "category": "hairs",
+      "archetype": "universal",
+      "tags": [
+        "twintails",
+        "idol",
+        "angel_ring"
+      ],
+      "path": "assets/library/hairs/hair_twintails.vlad",
+      "vertices": 150,
+      "triangles": 240,
+      "morphs": []
+    },
+    {
+      "id": "hair_short_bob",
+      "category": "hairs",
+      "archetype": "universal",
+      "tags": [
+        "short",
+        "bob",
+        "angel_ring"
+      ],
+      "path": "assets/library/hairs/hair_short_bob.vlad",
+      "vertices": 125,
+      "triangles": 192,
+      "morphs": []
+    },
+    {
+      "id": "outfit_pleated_skirt",
+      "category": "outfits",
+      "archetype": "tall_female",
+      "tags": [
+        "skirt",
+        "pleated",
+        "cloth"
+      ],
+      "path": "assets/library/outfits/outfit_pleated_skirt.vlad",
+      "vertices": 116,
+      "triangles": 168,
+      "morphs": []
+    },
+    {
+      "id": "outfit_coat_dress",
+      "category": "outfits",
+      "archetype": "tall_female",
+      "tags": [
+        "coat",
+        "dress",
+        "fontaine"
+      ],
+      "path": "assets/library/outfits/outfit_coat_dress.vlad",
+      "vertices": 174,
+      "triangles": 280,
+      "morphs": []
+    }
+  ]
+}

@@ -179,6 +179,36 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_stress_poses",
+        "description": "Run the 6-pose anatomical QA stress-test suite (A-Pose, T-Pose, Arms Overhead, Deep Squat, High Kick, Torso Twist) on a .vlad character and return per-pose clipping metrics.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path"],
+            "properties": {
+                "vlad_path": {"type": "string"},
+                "margin_mm": {"type": "number", "default": 15.0},
+            },
+        },
+    },
+    {
+        "name": "vlad_list_library",
+        "description": "List all modular starter .vlad parts (bodies, heads with PMX morphs, hairstyles, outfits) from assets/library/catalog.json.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "vlad_assemble_from_library",
+        "description": "Assemble a complete .vlad character by combining modular part IDs from assets/library/catalog.json.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["part_ids", "out_path"],
+            "properties": {
+                "part_ids": {"type": "array", "items": {"type": "string"}},
+                "out_path": {"type": "string"},
+                "name": {"type": "string"},
+            },
+        },
+    },
 ]
 
 
@@ -265,6 +295,34 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             fps=int(args.get("fps", 30)),
             emotion=args.get("emotion", "neutral"),
         )
+    if name == "vlad_stress_poses":
+        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        proc = subprocess.run(
+            [
+                str(hcs_bin),
+                "--mesh",
+                str(args["vlad_path"]),
+                "--qa-stress-poses",
+                "--qa-margin-mm",
+                str(args.get("margin_mm", 15.0)),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(proc.stdout)
+    if name == "vlad_list_library":
+        cat_path = REPO_ROOT / "assets" / "library" / "catalog.json"
+        return json.loads(cat_path.read_text(encoding="utf-8"))
+    if name == "vlad_assemble_from_library":
+        cat_path = REPO_ROOT / "assets" / "library" / "catalog.json"
+        catalog = json.loads(cat_path.read_text(encoding="utf-8"))
+        by_id = {p["id"]: REPO_ROOT / p["path"] for p in catalog["parts"]}
+        missing = [pid for pid in args["part_ids"] if pid not in by_id]
+        if missing:
+            raise ValueError(f"Unknown library part_ids: {missing}")
+        inputs = [by_id[pid] for pid in args["part_ids"]]
+        return merge_vlads(inputs, Path(args["out_path"]), name=args.get("name"))
     raise ValueError(f"Unknown tool: {name}")
 
 
