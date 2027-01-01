@@ -1382,6 +1382,68 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
+    // 7. Ahoge (Signature Top Strand)
+    if (ir->has_ahoge) {
+        Vec3 pts[12], hints[12];
+        Vec3 crown_p, crown_n;
+        eval_anime_head(H, 0.5f, 0.96f, cap_thick * 0.9f, &crown_p, &crown_n);
+        float ah = fminf(fmaxf(qlen_to_f32(ir->ahoge_height_q), H * 0.02f), H * 0.14f);
+        for (uint32_t i = 0; i < 12; i++) {
+            float t = (float)i / 11.0f;
+            pts[i] = v3(crown_p.x + ah * 0.55f * sinf(t * (float)M_PI * 1.1f),
+                        crown_p.y + ah * sinf(t * (float)M_PI * 0.78f),
+                        crown_p.z - ah * 0.25f * t);
+            hints[i] = v3(0.0f, 0.4f, 0.9f);
+        }
+        emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.008f, H * 0.004f, 0.7f, 0.9f);
+    }
+
+    // 8. Back Mass Hairstyles (twin_tails / flowing_layered / high_ponytail / bob_cut)
+    if (ir->back_mass_style != BACKMASS_NONE) {
+        const uint32_t steps = 20;
+        Vec3 pts[20], hints[20];
+        if (ir->back_mass_style == BACKMASS_TWIN_TAILS) {
+            for (int side = -1; side <= 1; side += 2) {
+                Vec3 root_p, root_n;
+                eval_anime_head(H, 0.5f + (float)side * 0.28f, 0.62f, cap_thick * 0.95f, &root_p, &root_n);
+                float y_end = H * ir->back_mass_end_y_norm;
+                for (uint32_t i = 0; i < steps; i++) {
+                    float s = (float)i / (float)(steps - 1);
+                    Vec3 p = v3(root_p.x + (float)side * H * (0.045f * sinf(s * 2.2f) + 0.055f * s),
+                                root_p.y + H * 0.025f * sinf(s * (float)M_PI * 0.4f) - (root_p.y - y_end) * s,
+                                root_p.z - H * 0.032f * sinf(s * 1.5f));
+                    Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
+                    if (d < H * 0.015f) p = v3_add(p, v3_scale(grad, H * 0.015f - d));
+                    pts[i] = p;
+                    hints[i] = v3_norm(v3((float)side * 0.6f, 0.0f, -0.8f));
+                }
+                emit_anime_diamond_strand(mesh, hair_sub, pts, hints, steps, H * 0.034f, H * 0.020f, 0.45f, 0.72f);
+            }
+        } else {
+            uint32_t strands = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? 3 : 7;
+            float y_end = (ir->back_mass_style == BACKMASS_BOB_CUT) ? (H * 0.83f) : (H * ir->back_mass_end_y_norm);
+            for (uint32_t k = 0; k < strands; k++) {
+                float f = (strands == 1) ? 0.0f : ((float)k / (float)(strands - 1)) * 2.0f - 1.0f;
+                Vec3 root_p, root_n;
+                float u_r = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? (0.0f + f * 0.03f) : (f * 0.22f);
+                if (u_r < 0.0f) u_r += 1.0f;
+                float v_r = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? 0.68f : 0.42f;
+                eval_anime_head(H, u_r, v_r, cap_thick * 0.9f, &root_p, &root_n);
+                for (uint32_t i = 0; i < steps; i++) {
+                    float s = (float)i / (float)(steps - 1);
+                    Vec3 p = v3(root_p.x + f * H * 0.035f * s,
+                                root_p.y - (root_p.y - y_end) * s,
+                                root_p.z - H * 0.030f * sinf(s * 1.6f) - H * 0.015f * s);
+                    Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
+                    if (d < H * 0.012f) p = v3_add(p, v3_scale(grad, H * 0.012f - d));
+                    pts[i] = p;
+                    hints[i] = v3_norm(v3(f * 0.35f, 0.0f, -1.0f));
+                }
+                emit_anime_diamond_strand(mesh, hair_sub, pts, hints, steps, H * 0.022f, H * 0.011f, 0.65f, 0.78f);
+            }
+        }
+    }
+
     // 6. Desafío 06: Full 3D Anime Face (contiguous sub-meshes: Sclera, Iris, Pupil, Highlight, Lashes, Brows, Mouth)
     {
         const uint32_t segs = 14;
@@ -1504,67 +1566,6 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
-    // 7. Ahoge (Signature Top Strand)
-    if (ir->has_ahoge) {
-        Vec3 pts[12], hints[12];
-        Vec3 crown_p, crown_n;
-        eval_anime_head(H, 0.5f, 0.96f, cap_thick * 0.9f, &crown_p, &crown_n);
-        float ah = fminf(fmaxf(qlen_to_f32(ir->ahoge_height_q), H * 0.02f), H * 0.14f);
-        for (uint32_t i = 0; i < 12; i++) {
-            float t = (float)i / 11.0f;
-            pts[i] = v3(crown_p.x + ah * 0.55f * sinf(t * (float)M_PI * 1.1f),
-                        crown_p.y + ah * sinf(t * (float)M_PI * 0.78f),
-                        crown_p.z - ah * 0.25f * t);
-            hints[i] = v3(0.0f, 0.4f, 0.9f);
-        }
-        emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.008f, H * 0.004f, 0.7f, 0.9f);
-    }
-
-    // 8. Back Mass Hairstyles (twin_tails / flowing_layered / high_ponytail / bob_cut)
-    if (ir->back_mass_style != BACKMASS_NONE) {
-        const uint32_t steps = 20;
-        Vec3 pts[20], hints[20];
-        if (ir->back_mass_style == BACKMASS_TWIN_TAILS) {
-            for (int side = -1; side <= 1; side += 2) {
-                Vec3 root_p, root_n;
-                eval_anime_head(H, 0.5f + (float)side * 0.28f, 0.62f, cap_thick * 0.95f, &root_p, &root_n);
-                float y_end = H * ir->back_mass_end_y_norm;
-                for (uint32_t i = 0; i < steps; i++) {
-                    float s = (float)i / (float)(steps - 1);
-                    Vec3 p = v3(root_p.x + (float)side * H * (0.045f * sinf(s * 2.2f) + 0.055f * s),
-                                root_p.y + H * 0.025f * sinf(s * (float)M_PI * 0.4f) - (root_p.y - y_end) * s,
-                                root_p.z - H * 0.032f * sinf(s * 1.5f));
-                    Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
-                    if (d < H * 0.015f) p = v3_add(p, v3_scale(grad, H * 0.015f - d));
-                    pts[i] = p;
-                    hints[i] = v3_norm(v3((float)side * 0.6f, 0.0f, -0.8f));
-                }
-                emit_anime_diamond_strand(mesh, hair_sub, pts, hints, steps, H * 0.034f, H * 0.020f, 0.45f, 0.72f);
-            }
-        } else {
-            uint32_t strands = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? 3 : 7;
-            float y_end = (ir->back_mass_style == BACKMASS_BOB_CUT) ? (H * 0.83f) : (H * ir->back_mass_end_y_norm);
-            for (uint32_t k = 0; k < strands; k++) {
-                float f = (strands == 1) ? 0.0f : ((float)k / (float)(strands - 1)) * 2.0f - 1.0f;
-                Vec3 root_p, root_n;
-                float u_r = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? (0.0f + f * 0.03f) : (f * 0.22f);
-                if (u_r < 0.0f) u_r += 1.0f;
-                float v_r = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? 0.68f : 0.42f;
-                eval_anime_head(H, u_r, v_r, cap_thick * 0.9f, &root_p, &root_n);
-                for (uint32_t i = 0; i < steps; i++) {
-                    float s = (float)i / (float)(steps - 1);
-                    Vec3 p = v3(root_p.x + f * H * 0.035f * s,
-                                root_p.y - (root_p.y - y_end) * s,
-                                root_p.z - H * 0.030f * sinf(s * 1.6f) - H * 0.015f * s);
-                    Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
-                    if (d < H * 0.012f) p = v3_add(p, v3_scale(grad, H * 0.012f - d));
-                    pts[i] = p;
-                    hints[i] = v3_norm(v3(f * 0.35f, 0.0f, -1.0f));
-                }
-                emit_anime_diamond_strand(mesh, hair_sub, pts, hints, steps, H * 0.022f, H * 0.011f, 0.65f, 0.78f);
-            }
-        }
-    }
 }
 
 static void eval_wrap_seams(GarmentKind kind, float u, float* t_bot, float* t_top) {
