@@ -13,9 +13,9 @@ Objetivo: que crear un personaje estilo Genshin Impact / HoYoverse tome minutos 
 - [ ] Editor de paleta Tri-Tone (3 colores: luz, SSS, sombra) por parte.
 
 ## 3. Cabello Anime Automático
-- [x] Transferencia esférica de normales (`apply_spherical_normal_transfer`) en 1 clic.
+- [x] Transferencia esférica de normales (`apply_spherical_normal_transfer`) en 1 clic (`hcs-app`).
 - [x] Shader **Angel Ring** de doble banda en tiempo real.
-- [ ] Generador de mechones 2.5D/3D por curva con UVs continuos.
+- [x] Generador de mechones 2.5D/3D por curva con UVs continuos (`HairStrandSpec` en `hcs-core`).
 
 ## 4. Ropa, Medias y Telas AI-First (`.vtex`)
 - [x] Detección de clipping piel ↔ ropa (BVH `hcs-qa`) + auto-reparación (`--qa-fix-clip`).
@@ -29,5 +29,5 @@ Objetivo: que crear un personaje estilo Genshin Impact / HoYoverse tome minutos 
 
 ## 6. Poses, Física y Exportación en 1 Clic
 - [x] Solver **SpringBones** (`hcs-physics`) con colisionadores esfera/cápsula.
-- [x] Exportador nativo `.vlad` → `.glb` (`--export-glb`) y auditoría Blood (`vlad-audit`).
-- [ ] Banco de 6 poses de estrés y exportador `.vrm 1.0`.
+- [x] Exportador nativo `.vlad` → `.glb` (`--export-glb`), `.vrm 1.0` (`--export-vrm`) y auditoría Blood (`vlad-audit`).
+- [ ] Banco de 6 poses de estrés y preview de viento SpringBones en vivo.

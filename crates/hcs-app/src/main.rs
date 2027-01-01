@@ -324,6 +324,7 @@ impl StudioApp {
         let morphs = &mut self.morphs;
         let mesh_count = gpu.meshes.len();
         let mut morphs_dirty = false;
+        let mut fix_hair_normals = false;
         let full_output = gpu.egui_ctx.run(raw_input, |ctx| {
             egui::SidePanel::left("npr_panel")
                 .default_width(270.0)
@@ -391,6 +392,9 @@ impl StudioApp {
                             egui::Slider::new(&mut settings.angel_ring_width, 0.02..=0.4)
                                 .text("Width"),
                         );
+                        if ui.button("Fix Hair Normals (1-Click Spherical)").clicked() {
+                            fix_hair_normals = true;
+                        }
                     }
 
                     ui.separator();
@@ -471,6 +475,23 @@ impl StudioApp {
                     }
                 });
         });
+
+        if fix_hair_normals {
+            for (rest, gpu_mesh) in self.initial_meshes.iter_mut().zip(gpu.meshes.iter()) {
+                let low = rest.name.to_ascii_lowercase();
+                if low.contains("hair") || low.contains("bang") || low.contains("ponytail") {
+                    let (min, max) = rest.bounds();
+                    let center = (min + max) * 0.5;
+                    rest.apply_spherical_normal_transfer(center, 0.85);
+                    rest.compute_smooth_normals();
+                    gpu.queue.write_buffer(
+                        &gpu_mesh.vertex_buffer,
+                        0,
+                        bytemuck::cast_slice(&rest.vertices),
+                    );
+                }
+            }
+        }
 
         if morphs_dirty {
             for (rest, gpu_mesh) in self.initial_meshes.iter().zip(gpu.meshes.iter()) {
