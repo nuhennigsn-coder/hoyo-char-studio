@@ -735,7 +735,8 @@ done:
 
 enum {
     J_HIPS = 0, J_SPINE, J_CHEST, J_NECK, J_HEAD,
-    J_UARM_L, J_LARM_L, J_UARM_R, J_LARM_R,
+    J_UARM_L, J_LARM_L, J_HAND_L,
+    J_UARM_R, J_LARM_R, J_HAND_R,
     J_ULEG_L, J_LLEG_L, J_FOOT_L,
     J_ULEG_R, J_LLEG_R, J_FOOT_R,
     NUM_JOINTS
@@ -755,9 +756,11 @@ static void build_humanoid_skeleton(float H, JointDef joints[NUM_JOINTS]) {
     joints[J_HEAD]   = (JointDef){ "Head",         J_NECK,   v3(0.0f,       H * 0.87f, 0.0f) };
 
     joints[J_UARM_L] = (JointDef){ "UpperArm_L",   J_CHEST,  v3( H * 0.095f, H * 0.80f, 0.0f) };
-    joints[J_LARM_L] = (JointDef){ "LowerArm_L",   J_UARM_L, v3( H * 0.255f, H * 0.80f, 0.0f) };
+    joints[J_LARM_L] = (JointDef){ "LowerArm_L",   J_UARM_L, v3( H * 0.245f, H * 0.80f, 0.0f) };
+    joints[J_HAND_L] = (JointDef){ "Hand_L",       J_LARM_L, v3( H * 0.390f, H * 0.794f, 0.0f) };
     joints[J_UARM_R] = (JointDef){ "UpperArm_R",   J_CHEST,  v3(-H * 0.095f, H * 0.80f, 0.0f) };
-    joints[J_LARM_R] = (JointDef){ "LowerArm_R",   J_UARM_R, v3(-H * 0.255f, H * 0.80f, 0.0f) };
+    joints[J_LARM_R] = (JointDef){ "LowerArm_R",   J_UARM_R, v3(-H * 0.245f, H * 0.80f, 0.0f) };
+    joints[J_HAND_R] = (JointDef){ "Hand_R",       J_LARM_R, v3(-H * 0.390f, H * 0.794f, 0.0f) };
 
     joints[J_ULEG_L] = (JointDef){ "UpperLeg_L",   J_HIPS,   v3( H * 0.056f, H * 0.49f, 0.0f) };
     joints[J_LLEG_L] = (JointDef){ "LowerLeg_L",   J_ULEG_L, v3( H * 0.056f, H * 0.26f, 0.0f) };
@@ -828,7 +831,9 @@ static void auto_skin_vertex(float H, Vec3 p, uint16_t out_j[4], float out_w[4])
         out_j[0] = J_NECK;
     } else if (yn >= 0.72f && ax >= 0.095f) {
         bool left = (p.x >= 0.0f);
-        out_j[0] = (ax >= 0.255f) ? (left ? J_LARM_L : J_LARM_R) : (left ? J_UARM_L : J_UARM_R);
+        if (ax >= 0.385f)      out_j[0] = left ? J_HAND_L : J_HAND_R;
+        else if (ax >= 0.245f) out_j[0] = left ? J_LARM_L : J_LARM_R;
+        else                   out_j[0] = left ? J_UARM_L : J_UARM_R;
     } else if (yn >= 0.68f) {
         out_j[0] = J_CHEST;
     } else if (yn >= 0.56f) {
@@ -972,23 +977,25 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
     const float H = qlen_to_f32(ir->height_q);
     const uint32_t seg_u = 20, seg_v = 24;
 
-    // --- 1. T-Pose Arms + Stylized Hands (Left & Right) ---
+    // --- 1. T-Pose Arms (C1 Deltoid Flare) + Articulated 5-Finger Anime Hands ---
     for (int side = -1; side <= 1; side += 2) {
         uint32_t base = body_sub->vert_count;
-        float x0 = (float)side * H * 0.075f;
-        float x1 = (float)side * H * 0.445f; // fingertip
+        float x0 = (float)side * H * 0.068f;
+        float x1 = (float)side * H * 0.422f; // palm end
         for (uint32_t iv = 0; iv <= seg_v; iv++) {
-            float t = (float)iv / (float)seg_v; // 0=shoulder, 0.5=elbow, 0.85=wrist, 1.0=hand tip
+            float t = (float)iv / (float)seg_v;
             float x = x0 + (x1 - x0) * t;
-            float r_arm = H * (0.031f * (1.0f - 0.42f * t) + 0.004f * gaussf(t, 0.15f, 0.12f));
-            float ry = (t > 0.86f) ? r_arm * 0.55f : r_arm; // flatten palm/hand
-            float rz = (t > 0.86f) ? r_arm * 1.15f * (1.0f - 0.55f * smoothstepf(0.86f, 1.0f, t)) : r_arm;
+            // C1 smooth deltoid/shoulder-cap flare into torso ribcage
+            float deltoid = H * 0.015f * expf(-powf(t / 0.14f, 2.0f));
+            float r_arm = H * (0.030f * (1.0f - 0.38f * t)) + deltoid;
+            float ry = (t > 0.85f) ? r_arm * 0.52f : r_arm;
+            float rz = (t > 0.85f) ? r_arm * 1.18f : r_arm;
             float y_c = H * 0.80f - H * 0.008f * t;
 
             for (uint32_t iu = 0; iu <= seg_u; iu++) {
                 float u = (float)iu / (float)seg_u;
                 float th = u * 2.0f * (float)M_PI;
-                Vec3 n = v3_norm(v3(0.0f, sinf(th), cosf(th)));
+                Vec3 n = v3_norm(v3(-(float)side * 0.15f * expf(-t * 10.0f), sinf(th), cosf(th)));
                 Vec3 p = v3(x, y_c + ry * sinf(th), rz * cosf(th));
                 push_vert(mesh, body_sub, p, n, u, t);
             }
@@ -1000,39 +1007,40 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
                 else          push_quad(mesh, body_sub, a, a + seg_u + 1, a + seg_u + 2, a + 1);
             }
         }
-    }
 
-    // --- 2. Detached Puff Sleeves (mid_bicep -> wrist with wrist flare) ---
-    if (ir->has_sleeves) {
-        CelSubMesh* slv = begin_submesh(mesh, "Sleeves_DetachedPuff", ir->sleeves_color_hex, 0.38f, 0.05f);
-        for (int side = -1; side <= 1; side += 2) {
-            uint32_t base = slv->vert_count;
-            float x0 = (float)side * H * 0.175f;
-            float x1 = (float)side * H * 0.395f;
-            for (uint32_t iv = 0; iv <= 18; iv++) {
-                float t = (float)iv / 18.0f;
-                float x = x0 + (x1 - x0) * t;
-                float puff = H * (0.028f + 0.014f * sinf(t * (float)M_PI) + 0.022f * powf(t, 2.5f));
-                float y_c = H * 0.798f - H * 0.005f * t;
-                for (uint32_t iu = 0; iu <= seg_u; iu++) {
-                    float u = (float)iu / (float)seg_u;
+        // 5 Stylized Anime Fingers (Thumb + Index, Middle, Ring, Pinky)
+        static const float f_z[5]   = {  0.015f,  0.012f,  0.003f, -0.006f, -0.014f };
+        static const float f_len[5] = {  0.026f,  0.036f,  0.040f,  0.035f,  0.027f };
+        static const float f_rad[5] = {  0.0046f, 0.0038f, 0.0039f, 0.0036f, 0.0032f };
+        const uint32_t fu = 8, fv = 5;
+        for (int fi = 0; fi < 5; fi++) {
+            uint32_t fbase = body_sub->vert_count;
+            float sx = (fi == 0) ? ((float)side * H * 0.398f) : x1;
+            float sy = H * (0.792f - ((fi == 0) ? 0.005f : 0.0f));
+            float sz = H * f_z[fi];
+            for (uint32_t iv = 0; iv <= fv; iv++) {
+                float s = (float)iv / (float)fv;
+                float r = H * f_rad[fi] * (1.0f - 0.45f * s);
+                float px = sx + (float)side * H * f_len[fi] * s * ((fi == 0) ? 0.75f : 1.0f);
+                float py = sy - H * ((fi == 0) ? 0.012f : 0.003f) * s;
+                float pz = sz + H * ((fi == 0) ? 0.016f : 0.0f) * s;
+                for (uint32_t iu = 0; iu <= fu; iu++) {
+                    float u = (float)iu / (float)fu;
                     float th = u * 2.0f * (float)M_PI;
                     Vec3 n = v3_norm(v3(0.0f, sinf(th), cosf(th)));
-                    Vec3 p = v3(x, y_c + puff * sinf(th), puff * cosf(th));
-                    push_vert(mesh, slv, p, n, u, t);
+                    push_vert(mesh, body_sub, v3(px, py + r * sinf(th), pz + r * cosf(th)), n, u, s);
                 }
             }
-            for (uint32_t iv = 0; iv < 18; iv++) {
-                for (uint32_t iu = 0; iu < seg_u; iu++) {
-                    uint32_t a = base + iv * (seg_u + 1) + iu;
-                    if (side > 0) push_quad(mesh, slv, a, a + 1, a + seg_u + 2, a + seg_u + 1);
-                    else          push_quad(mesh, slv, a, a + seg_u + 1, a + seg_u + 2, a + 1);
+            for (uint32_t iv = 0; iv < fv; iv++)
+                for (uint32_t iu = 0; iu < fu; iu++) {
+                    uint32_t a = fbase + iv * (fu + 1) + iu;
+                    if (side > 0) push_quad(mesh, body_sub, a, a + 1, a + fu + 2, a + fu + 1);
+                    else          push_quad(mesh, body_sub, a, a + fu + 1, a + fu + 2, a + 1);
                 }
-            }
         }
     }
 
-    // --- 3. Anime Legs + Feet (Left & Right) ---
+    // --- 2. Anime Legs + Feet (Left & Right, contiguous in Body_AnimeSkin) ---
     for (int side = -1; side <= 1; side += 2) {
         uint32_t base = body_sub->vert_count;
         float x_hip = (float)side * H * 0.056f;
@@ -1058,6 +1066,36 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
             for (uint32_t iu = 0; iu < seg_u; iu++) {
                 uint32_t a = base + iv * (seg_u + 1) + iu;
                 push_quad(mesh, body_sub, a, a + seg_u + 1, a + seg_u + 2, a + 1);
+            }
+        }
+    }
+
+    // --- 3. Detached Puff Sleeves (mid_bicep -> wrist with wrist flare) ---
+    if (ir->has_sleeves) {
+        CelSubMesh* slv = begin_submesh(mesh, "Sleeves_DetachedPuff", ir->sleeves_color_hex, 0.38f, 0.05f);
+        for (int side = -1; side <= 1; side += 2) {
+            uint32_t base = slv->vert_count;
+            float x0 = (float)side * H * 0.175f;
+            float x1 = (float)side * H * 0.395f;
+            for (uint32_t iv = 0; iv <= 18; iv++) {
+                float t = (float)iv / 18.0f;
+                float x = x0 + (x1 - x0) * t;
+                float puff = H * (0.028f + 0.014f * sinf(t * (float)M_PI) + 0.022f * powf(t, 2.5f));
+                float y_c = H * 0.798f - H * 0.005f * t;
+                for (uint32_t iu = 0; iu <= seg_u; iu++) {
+                    float u = (float)iu / (float)seg_u;
+                    float th = u * 2.0f * (float)M_PI;
+                    Vec3 n = v3_norm(v3(0.0f, sinf(th), cosf(th)));
+                    Vec3 p = v3(x, y_c + puff * sinf(th), puff * cosf(th));
+                    push_vert(mesh, slv, p, n, u, t);
+                }
+            }
+            for (uint32_t iv = 0; iv < 18; iv++) {
+                for (uint32_t iu = 0; iu < seg_u; iu++) {
+                    uint32_t a = base + iv * (seg_u + 1) + iu;
+                    if (side > 0) push_quad(mesh, slv, a, a + 1, a + seg_u + 2, a + seg_u + 1);
+                    else          push_quad(mesh, slv, a, a + seg_u + 1, a + seg_u + 2, a + 1);
+                }
             }
         }
     }
@@ -1657,10 +1695,10 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
            "\"licenseUrl\":\"https://vrm.dev/licenses/1.0/\"},\"humanoid\":{\"humanBones\":{"
            "\"hips\":{\"node\":1},\"spine\":{\"node\":2},\"chest\":{\"node\":3},"
            "\"neck\":{\"node\":4},\"head\":{\"node\":5},"
-           "\"leftUpperArm\":{\"node\":6},\"leftLowerArm\":{\"node\":7},"
-           "\"rightUpperArm\":{\"node\":8},\"rightLowerArm\":{\"node\":9},"
-           "\"leftUpperLeg\":{\"node\":10},\"leftLowerLeg\":{\"node\":11},\"leftFoot\":{\"node\":12},"
-           "\"rightUpperLeg\":{\"node\":13},\"rightLowerLeg\":{\"node\":14},\"rightFoot\":{\"node\":15}"
+           "\"leftUpperArm\":{\"node\":6},\"leftLowerArm\":{\"node\":7},\"leftHand\":{\"node\":8},"
+           "\"rightUpperArm\":{\"node\":9},\"rightLowerArm\":{\"node\":10},\"rightHand\":{\"node\":11},"
+           "\"leftUpperLeg\":{\"node\":12},\"leftLowerLeg\":{\"node\":13},\"leftFoot\":{\"node\":14},"
+           "\"rightUpperLeg\":{\"node\":15},\"rightLowerLeg\":{\"node\":16},\"rightFoot\":{\"node\":17}"
            "}}},\"VRMC_springBone\":{\"specVersion\":\"1.0\",\"colliders\":["
            "{\"node\":5,\"shape\":{\"sphere\":{\"offset\":[0.0,0.06,0.0],\"radius\":0.11}}},"
            "{\"node\":3,\"shape\":{\"capsule\":{\"offset\":[0.0,0.0,0.0],\"radius\":0.11,\"tail\":[0.0,0.14,0.0]}}}"
