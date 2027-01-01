@@ -21,6 +21,32 @@ pub enum Archetype {
     Custom,
 }
 
+impl Archetype {
+    /// Canonical Genshin Impact real-scale target height in meters.
+    pub fn canonical_height_m(&self) -> f32 {
+        match self {
+            Archetype::TallFemale => 1.68,
+            Archetype::MediumFemale => 1.58,
+            Archetype::ShortFemale => 1.35,
+            Archetype::TallMale => 1.80,
+            Archetype::MediumMale => 1.66,
+            Archetype::Custom => 1.68,
+        }
+    }
+
+    pub fn from_preset_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "tall_female" => Some(Archetype::TallFemale),
+            "medium_female" => Some(Archetype::MediumFemale),
+            "short_female" => Some(Archetype::ShortFemale),
+            "tall_male" => Some(Archetype::TallMale),
+            "medium_male" => Some(Archetype::MediumMale),
+            "custom" => Some(Archetype::Custom),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlotConfig {
     pub mesh: String,

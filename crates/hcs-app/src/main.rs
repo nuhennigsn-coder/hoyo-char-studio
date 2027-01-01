@@ -44,6 +44,14 @@ struct Cli {
     #[arg(long)]
     export_glb: Option<PathBuf>,
 
+    /// Export loaded mesh(es) into a VRM 1.0 (.vrm) avatar with MToon 1.0 materials and exit
+    #[arg(long)]
+    export_vrm: Option<PathBuf>,
+
+    /// Canonical Genshin archetype preset (tall_female, medium_female, short_female, tall_male, medium_male)
+    #[arg(long)]
+    preset: Option<String>,
+
     /// Run BVH skin-vs-cloth clipping QA detector and exit
     #[arg(long)]
     qa_clip: bool,
@@ -81,7 +89,13 @@ fn load_initial_scene(
         }
     };
 
-    if let Some(h) = cli.normalize_height {
+    let target_h = cli.normalize_height.or_else(|| {
+        cli.preset
+            .as_deref()
+            .and_then(hcs_core::Archetype::from_preset_name)
+            .map(|a| a.canonical_height_m())
+    });
+    if let Some(h) = target_h {
         for m in &mut meshes {
             m.normalize_height(h);
         }
@@ -742,6 +756,20 @@ fn main() -> Result<()> {
             "Exported {} mesh(es) to GLB: {}",
             meshes.len(),
             glb_path.display()
+        );
+        return Ok(());
+    }
+
+    if let Some(vrm_path) = &cli.export_vrm {
+        let name = vrm_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Genshin_Avatar");
+        hcs_io::write_vrm1(vrm_path, name, &meshes)?;
+        println!(
+            "Exported {} mesh(es) to VRM 1.0: {}",
+            meshes.len(),
+            vrm_path.display()
         );
         return Ok(());
     }

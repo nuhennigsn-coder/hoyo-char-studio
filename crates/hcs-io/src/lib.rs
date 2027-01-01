@@ -1,6 +1,7 @@
 pub mod glb;
 pub mod pmx;
 pub mod vlad;
+pub mod vrm;
 
 use glam::{Vec2, Vec3};
 use hcs_core::{Mesh, Vertex};
@@ -10,6 +11,7 @@ use thiserror::Error;
 pub use glb::{write_glb, GlbError};
 pub use pmx::{load_pmx, PmxError};
 pub use vlad::{read_vlad, write_vlad, VladDocument, VladError, VladTexture};
+pub use vrm::write_vrm1;
 
 #[derive(Debug, Error)]
 pub enum IoError {
