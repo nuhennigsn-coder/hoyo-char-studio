@@ -1977,9 +1977,11 @@ int main(int argc, char** argv) {
     const char* in_file = argv[1];
     const char* out_file = "out/character.glb";
     bool check_only = false;
+    bool enable_cull = true;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[++i];
         else if (strcmp(argv[i], "--check") == 0) check_only = true;
+        else if (strcmp(argv[i], "--no-cull") == 0) enable_cull = false;
     }
 
     FILE* f = fopen(in_file, "rb");
@@ -2039,11 +2041,29 @@ int main(int argc, char** argv) {
             push_vert(&mesh, body_sub, p, n, u, t);
         }
     }
+    uint32_t culled_quads = 0;
     for (uint32_t iv = 0; iv < bv; iv++)
         for (uint32_t iu = 0; iu < bu; iu++) {
+            if (enable_cull) {
+                float uc = ((float)iu + 0.5f) / (float)bu;
+                float tc = ((float)iv + 0.5f) / (float)bv;
+                bool occluded = false;
+                for (uint32_t li = 0; li < ir.layer_count; li++) {
+                    const SemaGarmentLayer* gl = &ir.layers[li];
+                    if (gl->kind == GARMENT_SPLIT_SWALLOWTAIL || gl->kind == GARMENT_DRAPED_CAPE || gl->kind == GARMENT_PLEATED_SKIRT)
+                        continue;
+                    if (gl->has_cutout) continue; // preserve skin behind cutouts
+                    float tb, tt;
+                    eval_wrap_seams(gl->kind, uc, &tb, &tt);
+                    // ~8mm safety inset from top/bottom garment seams
+                    if (tc > tb + 0.025f && tc < tt - 0.025f) { occluded = true; break; }
+                }
+                if (occluded) { culled_quads++; continue; }
+            }
             uint32_t a = iv * (bu + 1) + iu;
             push_quad(&mesh, body_sub, a, a + bu + 1, a + bu + 2, a + 1);
         }
+    (void)culled_quads;
 
     build_limbs_and_limbwear(&mesh, &ir, body_sub);
 

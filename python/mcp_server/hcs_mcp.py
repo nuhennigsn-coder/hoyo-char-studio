@@ -319,6 +319,22 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "celestia_render_turnaround",
+        "description": "Compile a CelestiaDSL (.cel) character (or load a .vrm/.glb) and render a 4-view orthogonal T-pose turnaround PNG (Front, Left, Right, Back) for AI visual self-critique.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["out_png"],
+            "properties": {
+                "cel_code": {"type": "string"},
+                "cel_path": {"type": "string"},
+                "model_path": {"type": "string", "description": "Existing .vrm/.glb path (optional if cel_code/cel_path given)"},
+                "out_png": {"type": "string"},
+                "bald_pass": {"type": "boolean", "default": False},
+                "hair_only_pass": {"type": "boolean", "default": False},
+            },
+        },
+    },
 ]
 
 
@@ -517,6 +533,32 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
         return {
             "returncode": proc.returncode,
             "out_path": str(out_p),
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+        }
+    if name == "celestia_render_turnaround":
+        out_png = Path(args["out_png"]).resolve()
+        if args.get("model_path"):
+            model_p = Path(args["model_path"]).resolve()
+        else:
+            model_p = out_png.with_suffix(".vrm")
+            comp = _call_tool("celestia_compile", {
+                "cel_code": args.get("cel_code"),
+                "cel_path": args.get("cel_path"),
+                "out_path": str(model_p),
+            })
+            if comp["returncode"] != 0:
+                return comp
+        cmd = [sys.executable, str(REPO_ROOT / "celestia" / "tools" / "render_turnaround.py"), str(model_p), "-o", str(out_png)]
+        if args.get("bald_pass"):
+            cmd.append("--bald-pass")
+        if args.get("hair_only_pass"):
+            cmd.append("--hair-only-pass")
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        return {
+            "returncode": proc.returncode,
+            "out_png": str(out_png),
+            "model_path": str(model_p),
             "stdout": proc.stdout,
             "stderr": proc.stderr,
         }
