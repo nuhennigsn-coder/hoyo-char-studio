@@ -122,6 +122,8 @@ def describe_vlad(vlad_path: Path) -> dict[str, Any]:
             "set_shape_keys",
             "set_palette",
             "fix_hair_normals",
+            "extract_cloth_shell",
+            "bake_vertical_ao",
             "fix_clipping",
             "export_glb",
             "export_vrm",
@@ -178,6 +180,67 @@ def apply_plan(vlad_path: Path, plan: dict[str, Any], out_path: Path) -> dict[st
             ]
             hair_fixed += 1
         applied.append(f"fix_hair_normals: smoothed {hair_fixed} hair mesh(es)")
+
+    # 3b. Extract a new cloth/stocking shell from a body height band (pro anime trick)
+    if "extract_cloth_shell" in plan and isinstance(plan["extract_cloth_shell"], dict):
+        spec = plan["extract_cloth_shell"]
+        shell_name = str(spec.get("name", "Outfit_Shell"))
+        y_min_r = float(spec.get("y_min_ratio", 0.35))
+        y_max_r = float(spec.get("y_max_ratio", 0.72))
+        offset_m = float(spec.get("offset_mm", 4.0)) / 1000.0
+        body = next((m for m in doc.meshes if _classify_mesh_role(m.name) == "body"), doc.meshes[0] if doc.meshes else None)
+        if body is not None and body.vertices:
+            mn, mx, sz = _mesh_bounds(body.vertices)
+            h = max(sz[1], 1e-5)
+            y_lo = mn[1] + h * max(0.0, min(1.0, y_min_r))
+            y_hi = mn[1] + h * max(0.0, min(1.0, y_max_r))
+            remap: dict[int, int] = {}
+            new_verts = []
+            new_idxs = []
+            for t in range(0, len(body.indices) - 2, 3):
+                i0, i1, i2 = body.indices[t], body.indices[t + 1], body.indices[t + 2]
+                cy = (body.vertices[i0][1] + body.vertices[i1][1] + body.vertices[i2][1]) / 3.0
+                if cy < y_lo or cy > y_hi:
+                    continue
+                for oi in (i0, i1, i2):
+                    ni = remap.get(oi)
+                    if ni is None:
+                        v = body.vertices[oi]
+                        ni = len(new_verts)
+                        remap[oi] = ni
+                        new_verts.append((
+                            v[0] + v[6] * offset_m,
+                            v[1] + v[7] * offset_m,
+                            v[2] + v[8] * offset_m,
+                            *v[3:],
+                        ))
+                    new_idxs.append(ni)
+            if new_verts:
+                from vlad_codec import VladMesh
+                doc.meshes.append(VladMesh(name=shell_name, vertices=new_verts, indices=new_idxs))
+                applied.append(f"extract_cloth_shell: created '{shell_name}' ({len(new_verts)} verts, {len(new_idxs)//3} tris, +{offset_m*1000:.1f}mm)")
+
+    # 3c. Bake subtle anime vertical AO into vertex colors (preserving outline alpha)
+    if "bake_vertical_ao" in plan and isinstance(plan["bake_vertical_ao"], dict):
+        ao_spec = plan["bake_vertical_ao"]
+        bf = max(0.4, min(1.0, float(ao_spec.get("bottom_factor", 0.84))))
+        tf = max(0.4, min(1.0, float(ao_spec.get("top_factor", 1.0))))
+        for m in doc.meshes:
+            if not m.vertices:
+                continue
+            mn, mx, sz = _mesh_bounds(m.vertices)
+            h = max(sz[1], 1e-5)
+            m.vertices = [
+                (
+                    *v[:11],
+                    v[11] * (bf + (tf - bf) * max(0.0, min(1.0, (v[1] - mn[1]) / h))),
+                    v[12] * (bf + (tf - bf) * max(0.0, min(1.0, (v[1] - mn[1]) / h))),
+                    v[13] * (bf + (tf - bf) * max(0.0, min(1.0, (v[1] - mn[1]) / h))),
+                    v[14],
+                )
+                for v in m.vertices
+            ]
+        applied.append(f"bake_vertical_ao: applied ({bf:.2f}..{tf:.2f}) across {len(doc.meshes)} mesh(es)")
 
     write_vlad(out_path, doc)
 
