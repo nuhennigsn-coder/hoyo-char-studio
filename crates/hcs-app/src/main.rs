@@ -20,7 +20,7 @@ use winit::window::{Window, WindowId};
     about = "HoYo Character Studio — Genshin/HoYoverse-style NPR 3D viewport"
 )]
 struct Cli {
-    /// Optional path to a .vlad, .obj, .gltf, or .glb character mesh
+    /// Optional path to a .vlad, .pmx, .obj, .gltf, or .glb character mesh
     #[arg(short, long)]
     mesh: Option<PathBuf>,
 

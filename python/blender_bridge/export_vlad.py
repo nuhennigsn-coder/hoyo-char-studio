@@ -1,0 +1,103 @@
+"""Blender headless bridge to export `.blend` characters directly to `.vlad` v1.
+
+Usage inside Blender:
+    blender --background character.blend --python python/blender_bridge/export_vlad.py -- out.vlad
+
+Usage standalone (inspect an existing .vlad file):
+    python3 python/blender_bridge/export_vlad.py --inspect out.vlad
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vlad_codec import VladDocument, VladMesh, compute_smooth_normals, read_vlad, write_vlad
+
+
+def export_from_blender(out_path: Path, archetype: str = "medium_female", scale_meters: float = 1.68) -> None:
+    import bpy  # type: ignore
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    vlad_meshes: list[VladMesh] = []
+
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.hide_viewport:
+            continue
+
+        eval_obj = obj.evaluated_get(depsgraph)
+        me = eval_obj.to_mesh()
+        me.calc_loop_triangles()
+        uv_layer = me.uv_layers.active.data if me.uv_layers.active else None
+        world = eval_obj.matrix_world
+        normal_mat = world.to_3x3().inverted_safe().transposed()
+
+        positions: list[tuple[float, float, float]] = []
+        normals: list[tuple[float, float, float]] = []
+        uvs: list[tuple[float, float]] = []
+        indices: list[int] = []
+
+        for tri in me.loop_triangles:
+            for loop_idx in tri.loops:
+                loop = me.loops[loop_idx]
+                co = world @ me.vertices[loop.vertex_index].co
+                no = (normal_mat @ loop.normal).normalized()
+                # Convert Blender Z-up to right-handed Y-up: (x, z, -y)
+                positions.append((float(co.x), float(co.z), float(-co.y)))
+                normals.append((float(no.x), float(no.z), float(-no.y)))
+                if uv_layer is not None:
+                    uv = uv_layer[loop_idx].uv
+                    uvs.append((float(uv.x), float(1.0 - uv.y)))
+                else:
+                    uvs.append((0.0, 0.0))
+                indices.append(len(positions) - 1)
+
+        smooth = compute_smooth_normals(positions, normals)
+        vertices = [
+            (*p, *n, *sn, *uv, 1.0, 1.0, 1.0, 1.0)
+            for p, n, sn, uv in zip(positions, normals, smooth, uvs)
+        ]
+        vlad_meshes.append(VladMesh(name=obj.name, vertices=vertices, indices=indices))
+        eval_obj.to_mesh_clear()
+
+    manifest = {
+        "schema_version": "0.1.0",
+        "name": out_path.stem,
+        "archetype": archetype,
+        "scale_meters": scale_meters,
+        "slots": {},
+        "npr": {
+            "outline_width": 0.002,
+            "outline_color": [0.14, 0.09, 0.11, 1.0],
+            "angel_ring_intensity": 0.65,
+            "through_hair_stencil": True,
+        },
+    }
+    write_vlad(out_path, VladDocument(manifest=manifest, meshes=vlad_meshes))
+    print(f"[blender_bridge] Exported {len(vlad_meshes)} mesh(es) -> {out_path}")
+
+
+def main() -> None:
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
+    parser = argparse.ArgumentParser(description="HoYo Character Studio Blender <-> .vlad bridge")
+    parser.add_argument("output", type=Path, help="Path to .vlad file")
+    parser.add_argument("--inspect", action="store_true", help="Inspect an existing .vlad file")
+    parser.add_argument("--archetype", default="medium_female")
+    parser.add_argument("--scale", type=float, default=1.68)
+    args = parser.parse_args(argv)
+
+    if args.inspect:
+        doc = read_vlad(args.output)
+        name = doc.manifest.get("name", "<none>") if doc.manifest else "<none>"
+        print(f".vlad '{name}' — {len(doc.meshes)} mesh(es):")
+        for m in doc.meshes:
+            print(f"  - {m.name}: {len(m.vertices)} verts, {len(m.indices) // 3} tris")
+        return
+
+    export_from_blender(args.output, archetype=args.archetype, scale_meters=args.scale)
+
+
+if __name__ == "__main__":
+    main()
