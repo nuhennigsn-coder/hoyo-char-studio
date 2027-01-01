@@ -45,10 +45,10 @@ def _parse_prompt(prompt: str) -> dict[str, Any]:
         archetype = "tall_female"
         height_m = 1.68
 
-    bust_scale = 1.38 if any(k in p for k in ("senos grandes", "pecho grande", "busto grande", "busty", "curvy")) else 1.05
-    glute_scale = 1.42 if any(k in p for k in ("gluteos grandes", "glúteos grandes", "bluteos grandes", "curvy", "caderas")) else 1.05
-    hip_scale = 1.18 if glute_scale > 1.1 else 1.02
-    waist_scale = 0.90 if (bust_scale > 1.1 or glute_scale > 1.1) else 0.98
+    bust_scale = 1.12 if any(k in p for k in ("senos grandes", "pecho grande", "busto grande", "busty", "curvy")) else 1.00
+    glute_scale = 1.15 if any(k in p for k in ("gluteos grandes", "glúteos grandes", "bluteos grandes", "curvy", "caderas")) else 1.00
+    hip_scale = 1.06 if glute_scale > 1.05 else 1.00
+    waist_scale = 0.95 if (bust_scale > 1.05 or glute_scale > 1.05) else 1.00
 
     if any(k in p for k in ("twintail", "coleta", "idol")):
         hair = "hair_twintails"

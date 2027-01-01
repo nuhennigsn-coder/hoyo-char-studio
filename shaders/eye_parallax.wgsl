@@ -51,8 +51,7 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return out;
 }
 
-@fragment
-fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
+fn shade_eye(in: VertexOut) -> vec4<f32> {
     let n = normalize(in.world_normal);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let l = normalize(npr.light_dir.xyz);
@@ -79,7 +78,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 }
 
 @fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
+    return shade_eye(in);
+}
+
+@fragment
 fn fs_through_hair(in: VertexOut) -> @location(0) vec4<f32> {
-    let lit = fs_main(in);
+    let lit = shade_eye(in);
     return vec4<f32>(lit.rgb, 0.38);
 }

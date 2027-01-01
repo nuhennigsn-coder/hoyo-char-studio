@@ -165,13 +165,36 @@ def sculpt_organic_body(
             pz *= 1.0 + delta * 0.55
 
         new_positions.append((px, py, pz))
-        new_normals.append((v[3], v[4], v[5]))
         new_verts.append((px, py, pz, v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14]))
 
-    smooth_n = compute_smooth_normals(new_positions, new_normals)
+    # Recompute true area-weighted vertex normals from deformed triangles (fixes zero-normal Blender 4.0 exports)
+    n_accum = [[0.0, 0.0, 0.0] for _ in range(len(new_positions))]
+    idxs = body.indices
+    for k in range(0, len(idxs) - 2, 3):
+        i0, i1, i2 = idxs[k], idxs[k + 1], idxs[k + 2]
+        p0, p1, p2 = new_positions[i0], new_positions[i1], new_positions[i2]
+        e1x, e1y, e1z = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        e2x, e2y, e2z = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+        fnx = e1y * e2z - e1z * e2y
+        fny = e1z * e2x - e1x * e2z
+        fnz = e1x * e2y - e1y * e2x
+        for vi in (i0, i1, i2):
+            n_accum[vi][0] += fnx
+            n_accum[vi][1] += fny
+            n_accum[vi][2] += fnz
+
+    recomputed_n: list[tuple[float, float, float]] = []
+    for nx, ny, nz in n_accum:
+        nl = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if nl > 1e-8:
+            recomputed_n.append((nx / nl, ny / nl, nz / nl))
+        else:
+            recomputed_n.append((0.0, 1.0, 0.0))
+
+    smooth_n = compute_smooth_normals(new_positions, recomputed_n)
     final_verts = [
-        (v[0], v[1], v[2], v[3], v[4], v[5], sn[0], sn[1], sn[2], v[9], v[10], v[11], v[12], v[13], v[14])
-        for v, sn in zip(new_verts, smooth_n)
+        (v[0], v[1], v[2], rn[0], rn[1], rn[2], sn[0], sn[1], sn[2], v[9], v[10], v[11], v[12], v[13], v[14])
+        for v, rn, sn in zip(new_verts, recomputed_n, smooth_n)
     ]
 
     sculpted = VladMesh(name=body.name, vertices=final_verts, indices=body.indices)
