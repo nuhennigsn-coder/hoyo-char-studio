@@ -973,7 +973,7 @@ static void eval_anime_head(float H, float u_az, float v_el, float off_m, Vec3* 
     float cphi = cosf(phi), sphi = sinf(phi);
     float sth = sinf(th),   cth  = cosf(th);
 
-    float rx = H * 0.064f, ry = H * 0.072f, rz = H * 0.068f;
+    float rx = H * 0.064f, ry = H * 0.072f, rz = H * 0.062f;
     float lower = smoothstepf(0.0f, -0.85f, sphi);
     float front = fmaxf(0.0f, cth);
     float jaw_taper = 1.0f - 0.34f * lower * (0.4f + 0.6f * front);
@@ -1224,7 +1224,7 @@ static void emit_anime_diamond_strand(
         prev_T = T; prev_N = N;
 
         float root_k = root_pinch + (1.0f - root_pinch) * smoothstepf(0.0f, 0.18f, s);
-        float tip_k  = powf(fmaxf(0.0f, 1.0f - powf(s, 1.35f)), tip_power);
+        float tip_k  = fmaxf(0.06f, powf(fmaxf(0.0f, 1.0f - powf(s, 1.35f)), tip_power));
         float w = width_base * root_k * tip_k;
         float h = thick_base * root_k * tip_k;
 
@@ -1249,7 +1249,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
     CelSubMesh* head_sub = begin_submesh(mesh, "Head_AnimeFace", 0xFFE7D6u, 0.62f, 0.0f);
     const uint32_t hu = 48, hv = 32;
     for (uint32_t iv = 0; iv <= hv; iv++) {
-        float v = (float)iv / (float)hv;
+        float v = 0.02f + 0.96f * ((float)iv / (float)hv);
         for (uint32_t iu = 0; iu <= hu; iu++) {
             float u = (float)iu / (float)hu;
             Vec3 p, n; eval_anime_head(H, u, v, 0.0f, &p, &n);
@@ -1272,7 +1272,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             float u = (float)iu / (float)cu;
             float th = (u - 0.5f) * 2.0f * (float)M_PI;
             float v_min = 0.38f + 0.24f * fmaxf(0.0f, cosf(th)) - 0.16f * fmaxf(0.0f, -cosf(th));
-            float v = v_min + v_raw * (1.0f - v_min);
+            float v = v_min + v_raw * (0.98f - v_min);
             float shell = cap_thick * sinf(v_raw * (float)M_PI * 0.85f + 0.15f);
             Vec3 p, n; eval_anime_head(H, u, v, shell, &p, &n);
             push_vert(mesh, hair_sub, p, n, u, v_raw);
