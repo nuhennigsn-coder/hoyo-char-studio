@@ -174,10 +174,15 @@ def build_library(out_dir: Path | None = None) -> dict:
         cat_dir = lib_dir / category
         cat_dir.mkdir(parents=True, exist_ok=True)
         path = cat_dir / f"{part_id}.vlad"
+        height_map = {"tall_female": 1.68, "medium_female": 1.58, "tall_male": 1.80, "universal": 1.68}
+        rust_archetype = "TallFemale" if archetype in ("tall_female", "universal") else (
+            "MediumFemale" if archetype == "medium_female" else "TallMale"
+        )
         manifest = {
             "schema_version": "1.0.0",
             "name": part_id,
-            "archetype": archetype,
+            "archetype": rust_archetype,
+            "scale_meters": height_map.get(archetype, 1.68),
             "category": category,
             "tags": tags,
         }
