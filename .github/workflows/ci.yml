@@ -28,6 +28,7 @@ jobs:
         run: |
           python3 -m json.tool schemas/character_manifest.schema.json > /dev/null
           python3 -m json.tool schemas/vtex.schema.json > /dev/null
+          python3 -m json.tool mcp_config.json > /dev/null
       - name: Byte-compile Python tools
         run: |
-          python3 -m py_compile python/blender_bridge/vlad_codec.py python/blender_bridge/export_vlad.py python/vtex/vtex_tool.py
+          python3 -m py_compile python/blender_bridge/vlad_codec.py python/blender_bridge/export_vlad.py python/vtex/vtex_tool.py python/ai_agent/hcs_agent.py python/mcp_server/hcs_mcp.py

@@ -1,0 +1,215 @@
+"""Zero-dependency MCP (Model Context Protocol) JSON-RPC 2.0 stdio server for `hoyo-char-studio`.
+
+Exposes holistic `.vlad`, `.vtex`, Rust (`hcs-app`), and Blood (`vlad-audit`, `sdf-baker`)
+tools directly to any MCP-compatible AI agent.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(REPO_ROOT / "python" / "ai_agent"))
+sys.path.insert(0, str(REPO_ROOT / "python" / "vtex"))
+
+from hcs_agent import apply_plan, describe_vlad
+from vtex_tool import cmd_pack, cmd_set_tier, cmd_unpack
+
+BLOOD_BIN = Path(os.environ.get("BLOOD_BIN", str(Path.home() / ".blood" / "blood")))
+
+TOOLS = [
+    {
+        "name": "vlad_describe",
+        "description": "Return a holistic JSON snapshot of a .vlad character (meshes, roles, bounds, poly-budget QA, Shape Keys, and .vtex textures).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {"path": {"type": "string", "description": "Path to .vlad file"}},
+        },
+    },
+    {
+        "name": "vlad_apply",
+        "description": "Apply a declarative holistic edit plan (set_shape_keys, set_palette, fix_hair_normals, fix_clipping, export_glb, export_vrm) to a .vlad character.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["path", "plan", "out_path"],
+            "properties": {
+                "path": {"type": "string"},
+                "plan": {"type": "object"},
+                "out_path": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "vlad_audit",
+        "description": "Run the Blood binary auditor (blood/vlad-audit) on a .vlad file to verify structure and Genshin poly-budget.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {"path": {"type": "string"}},
+        },
+    },
+    {
+        "name": "vtex_unpack",
+        "description": "Unpack embedded TXTR chunks from a .vlad file into an AI-editable .vtex folder (PNG/PGM + vtex.json).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path", "out_dir"],
+            "properties": {
+                "vlad_path": {"type": "string"},
+                "out_dir": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "vtex_pack",
+        "description": "Pack an edited .vtex folder back into a .vlad file's TXTR chunks.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vtex_dir", "vlad_path"],
+            "properties": {
+                "vtex_dir": {"type": "string"},
+                "vlad_path": {"type": "string"},
+                "out_path": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "vtex_set_tier",
+        "description": "Change texture quality tier (preview_512, game_1k, game_2k, hero_4k, cinema_8k) of a .vtex folder while protecting 16-bit linear Face SDFs.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vtex_dir", "tier"],
+            "properties": {
+                "vtex_dir": {"type": "string"},
+                "tier": {
+                    "type": "string",
+                    "enum": ["preview_512", "game_1k", "game_2k", "hero_4k", "cinema_8k"],
+                },
+            },
+        },
+    },
+    {
+        "name": "sdf_bake",
+        "description": "Bake a 16-bit linear Genshin Face SDF PGM map using blood/sdf-baker.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["out_path"],
+            "properties": {
+                "out_path": {"type": "string"},
+                "size": {"type": "integer", "default": 256},
+                "steps": {"type": "integer", "default": 8},
+            },
+        },
+    },
+]
+
+
+def _call_tool(name: str, args: dict[str, Any]) -> Any:
+    if name == "vlad_describe":
+        return describe_vlad(Path(args["path"]))
+    if name == "vlad_apply":
+        return apply_plan(Path(args["path"]), args["plan"], Path(args["out_path"]))
+    if name == "vlad_audit":
+        proc = subprocess.run(
+            [str(BLOOD_BIN), "run", "--", str(args["path"])],
+            cwd=str(REPO_ROOT / "blood" / "vlad-audit"),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {"output": proc.stdout.strip()}
+    if name == "vtex_unpack":
+        cmd_unpack(Path(args["vlad_path"]), Path(args["out_dir"]))
+        return {"status": "OK", "out_dir": args["out_dir"]}
+    if name == "vtex_pack":
+        out = Path(args["out_path"]) if args.get("out_path") else None
+        cmd_pack(Path(args["vtex_dir"]), Path(args["vlad_path"]), out)
+        return {"status": "OK", "out_path": str(out or args["vlad_path"])}
+    if name == "vtex_set_tier":
+        cmd_set_tier(Path(args["vtex_dir"]), args["tier"])
+        return {"status": "OK", "tier": args["tier"]}
+    if name == "sdf_bake":
+        size = str(args.get("size", 256))
+        steps = str(args.get("steps", 8))
+        proc = subprocess.run(
+            [str(BLOOD_BIN), "run", "--", str(args["out_path"]), size, steps],
+            cwd=str(REPO_ROOT / "blood" / "sdf-baker"),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {"output": proc.stdout.strip()}
+    raise ValueError(f"Unknown tool: {name}")
+
+
+def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
+    method = req.get("method")
+    req_id = req.get("id")
+    params = req.get("params") or {}
+
+    if method == "notifications/initialized":
+        return None
+
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "hoyo-char-studio", "version": "0.1.0"},
+            },
+        }
+
+    if method == "tools/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+
+    if method == "tools/call":
+        try:
+            out = _call_tool(params["name"], params.get("arguments") or {})
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [
+                        {"type": "text", "text": json.dumps(out, indent=2, ensure_ascii=False)}
+                    ]
+                },
+            }
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "isError": True,
+                    "content": [{"type": "text", "text": f"Error: {exc}"}],
+                },
+            }
+
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def main() -> None:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        req = json.loads(line)
+        resp = handle_request(req)
+        if resp is not None:
+            sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "hoyo-char-studio": {
+      "command": "python3",
+      "args": ["python/mcp_server/hcs_mcp.py"],
+      "description": "Holistic AI-native Genshin/HoYoverse 3D character studio (.vlad, .vtex, Rust QA/export, Blood audit/SDF)."
+    }
+  }
+}
