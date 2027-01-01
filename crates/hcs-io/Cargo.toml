@@ -1,0 +1,12 @@
+[package]
+name = "hcs-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hcs-core = { path = "../hcs-core" }
+glam.workspace = true
+gltf.workspace = true
+tobj.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,436 @@
+mod camera;
+
+use anyhow::Result;
+use camera::OrbitCamera;
+use clap::Parser;
+use glam::Vec3;
+use hcs_core::{Mesh, NprSettings, ShaderMode};
+use hcs_npr::{CameraUniform, GpuMesh, NprRenderer};
+use std::path::PathBuf;
+use std::sync::Arc;
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::window::{Window, WindowId};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "hcs-app",
+    about = "HoYo Character Studio — Genshin/HoYoverse-style NPR 3D viewport"
+)]
+struct Cli {
+    /// Optional path to an .obj, .gltf, or .glb character mesh
+    #[arg(short, long)]
+    mesh: Option<PathBuf>,
+
+    /// Normalize loaded mesh height to target meters (e.g. 1.68)
+    #[arg(long)]
+    normalize_height: Option<f32>,
+
+    /// Headless inspection mode: load mesh, print stats, and exit
+    #[arg(long)]
+    inspect: bool,
+}
+
+fn load_initial_meshes(cli: &Cli) -> Result<Vec<Mesh>> {
+    let mut meshes = match &cli.mesh {
+        Some(path) => hcs_io::load_meshes(path)?,
+        None => {
+            let mut sphere = Mesh::uv_sphere(0.45, 48, 32);
+            sphere.normalize_height(1.68);
+            vec![sphere]
+        }
+    };
+
+    if let Some(h) = cli.normalize_height {
+        for m in &mut meshes {
+            m.normalize_height(h);
+        }
+    }
+
+    Ok(meshes)
+}
+
+struct GpuState {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    renderer: NprRenderer,
+    meshes: Vec<GpuMesh>,
+    egui_ctx: egui::Context,
+    egui_state: egui_winit::State,
+    egui_renderer: egui_wgpu::Renderer,
+}
+
+struct StudioApp {
+    initial_meshes: Vec<Mesh>,
+    camera: OrbitCamera,
+    settings: NprSettings,
+    dragging: bool,
+    last_cursor: Option<(f64, f64)>,
+    gpu: Option<GpuState>,
+}
+
+impl StudioApp {
+    fn new(initial_meshes: Vec<Mesh>) -> Self {
+        let mut camera = OrbitCamera::default();
+        if let Some(first) = initial_meshes.first() {
+            let (min, max) = first.bounds();
+            let center = (min + max) * 0.5;
+            let height = (max.y - min.y).max(0.2);
+            camera.target = center;
+            camera.distance = (height * 1.8).clamp(0.8, 12.0);
+        }
+        Self {
+            initial_meshes,
+            camera,
+            settings: NprSettings::default(),
+            dragging: false,
+            last_cursor: None,
+            gpu: None,
+        }
+    }
+
+    fn init_gpu(&mut self, window: Arc<Window>) -> Result<()> {
+        let size = window.inner_size();
+        let instance = wgpu::Instance::default();
+        let surface = instance.create_surface(window.clone())?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+        }))
+        .ok_or_else(|| anyhow::anyhow!("No compatible GPU adapter found"))?;
+
+        let (device, queue) = pollster::block_on(adapter.request_device(
+            &wgpu::DeviceDescriptor {
+                label: Some("hcs_device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: wgpu::Limits::default(),
+                memory_hints: Default::default(),
+            },
+            None,
+        ))?;
+
+        let caps = surface.get_capabilities(&adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.is_srgb())
+            .unwrap_or(caps.formats[0]);
+
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: size.width.max(1),
+            height: size.height.max(1),
+            present_mode: wgpu::PresentMode::AutoVsync,
+            alpha_mode: caps.alpha_modes[0],
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+        };
+        surface.configure(&device, &config);
+
+        let renderer = NprRenderer::new(&device, format, config.width, config.height);
+        let meshes = self
+            .initial_meshes
+            .iter()
+            .map(|m| GpuMesh::from_mesh(&device, m))
+            .collect();
+
+        let egui_ctx = egui::Context::default();
+        let egui_state = egui_winit::State::new(
+            egui_ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            None,
+            None,
+        );
+        let egui_renderer = egui_wgpu::Renderer::new(&device, format, None, 1, false);
+
+        self.gpu = Some(GpuState {
+            window,
+            surface,
+            device,
+            queue,
+            config,
+            renderer,
+            meshes,
+            egui_ctx,
+            egui_state,
+            egui_renderer,
+        });
+        Ok(())
+    }
+
+    fn render_frame(&mut self) {
+        let Some(gpu) = self.gpu.as_mut() else {
+            return;
+        };
+
+        let aspect = gpu.config.width as f32 / gpu.config.height.max(1) as f32;
+        let cam_uniform = CameraUniform::new(self.camera.view_proj(aspect), self.camera.eye());
+        gpu.renderer
+            .update_uniforms(&gpu.queue, &cam_uniform, &self.settings);
+
+        let frame = match gpu.surface.get_current_texture() {
+            Ok(f) => f,
+            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                gpu.surface.configure(&gpu.device, &gpu.config);
+                return;
+            }
+            Err(e) => {
+                log::error!("Surface error: {e}");
+                return;
+            }
+        };
+
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        let raw_input = gpu.egui_state.take_egui_input(&gpu.window);
+        let settings = &mut self.settings;
+        let mesh_count = gpu.meshes.len();
+        let full_output = gpu.egui_ctx.run(raw_input, |ctx| {
+            egui::SidePanel::left("npr_panel")
+                .default_width(270.0)
+                .show(ctx, |ui| {
+                    ui.heading("HoYo Character Studio");
+                    ui.label(format!("Meshes loaded: {mesh_count}"));
+                    ui.separator();
+
+                    ui.label("Shader Mode");
+                    for mode in [
+                        ShaderMode::RampCel,
+                        ShaderMode::FaceSdf,
+                        ShaderMode::HairAngelRing,
+                    ] {
+                        ui.selectable_value(&mut settings.mode, mode, mode.label());
+                    }
+
+                    ui.separator();
+                    ui.label("Sun / Key Light");
+                    ui.add(
+                        egui::Slider::new(&mut settings.light_azimuth_deg, -180.0..=180.0)
+                            .text("Azimuth"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut settings.light_elevation_deg, -60.0..=85.0)
+                            .text("Elevation"),
+                    );
+
+                    ui.separator();
+                    ui.label("Cel Ramp & Rim");
+                    ui.add(
+                        egui::Slider::new(&mut settings.shadow_threshold, 0.05..=0.95)
+                            .text("Threshold"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut settings.shadow_softness, 0.002..=0.25)
+                            .text("Softness"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut settings.rim_power, 1.0..=10.0).text("Rim Power"),
+                    );
+
+                    ui.separator();
+                    ui.checkbox(&mut settings.outline_enabled, "Inverted Hull Outline");
+                    ui.add(
+                        egui::Slider::new(&mut settings.outline_width, 0.0..=0.015)
+                            .text("Outline Width"),
+                    );
+
+                    if settings.mode == ShaderMode::HairAngelRing {
+                        ui.separator();
+                        ui.label("Hair Angel Ring");
+                        ui.add(
+                            egui::Slider::new(&mut settings.angel_ring_intensity, 0.0..=2.0)
+                                .text("Intensity"),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut settings.angel_ring_offset, -0.5..=0.8)
+                                .text("Offset"),
+                        );
+                        ui.add(
+                            egui::Slider::new(&mut settings.angel_ring_width, 0.02..=0.4)
+                                .text("Width"),
+                        );
+                    }
+
+                    ui.separator();
+                    ui.label("Palette");
+                    ui.horizontal(|ui| {
+                        ui.label("Base");
+                        ui.color_edit_button_rgba_unmultiplied(&mut settings.base_color);
+                        ui.label("Shadow");
+                        ui.color_edit_button_rgba_unmultiplied(&mut settings.shadow_color);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("SSS");
+                        ui.color_edit_button_rgba_unmultiplied(&mut settings.sss_color);
+                        ui.label("Outline");
+                        ui.color_edit_button_rgba_unmultiplied(&mut settings.outline_color);
+                    });
+                });
+        });
+
+        gpu.egui_state
+            .handle_platform_output(&gpu.window, full_output.platform_output);
+        let tris = gpu
+            .egui_ctx
+            .tessellate(full_output.shapes, full_output.pixels_per_point);
+
+        let screen_desc = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [gpu.config.width, gpu.config.height],
+            pixels_per_point: full_output.pixels_per_point,
+        };
+
+        for (id, delta) in &full_output.textures_delta.set {
+            gpu.egui_renderer
+                .update_texture(&gpu.device, &gpu.queue, *id, delta);
+        }
+
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("studio_encoder"),
+            });
+
+        gpu.renderer
+            .render(&mut encoder, &view, &gpu.meshes, &self.settings);
+
+        gpu.egui_renderer
+            .update_buffers(&gpu.device, &gpu.queue, &mut encoder, &tris, &screen_desc);
+
+        {
+            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("egui_pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            let mut pass = pass.forget_lifetime();
+            gpu.egui_renderer.render(&mut pass, &tris, &screen_desc);
+        }
+
+        for id in &full_output.textures_delta.free {
+            gpu.egui_renderer.free_texture(id);
+        }
+
+        gpu.queue.submit(std::iter::once(encoder.finish()));
+        frame.present();
+    }
+}
+
+impl ApplicationHandler for StudioApp {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gpu.is_some() {
+            return;
+        }
+        let attrs = Window::default_attributes()
+            .with_title("HoYo Character Studio — NPR Viewport")
+            .with_inner_size(PhysicalSize::new(1280, 800));
+        let window = Arc::new(event_loop.create_window(attrs).expect("create window"));
+        if let Err(e) = self.init_gpu(window) {
+            log::error!("Failed to initialize GPU: {e}");
+            event_loop.exit();
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let egui_consumed = if let Some(gpu) = self.gpu.as_mut() {
+            gpu.egui_state.on_window_event(&gpu.window, &event).consumed
+        } else {
+            false
+        };
+
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(new_size) => {
+                if let Some(gpu) = self.gpu.as_mut() {
+                    if new_size.width > 0 && new_size.height > 0 {
+                        gpu.config.width = new_size.width;
+                        gpu.config.height = new_size.height;
+                        gpu.surface.configure(&gpu.device, &gpu.config);
+                        gpu.renderer
+                            .resize(&gpu.device, new_size.width, new_size.height);
+                    }
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } if !egui_consumed => {
+                self.dragging = state == ElementState::Pressed;
+                if !self.dragging {
+                    self.last_cursor = None;
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } if self.dragging && !egui_consumed => {
+                if let Some((lx, ly)) = self.last_cursor {
+                    self.camera
+                        .orbit((position.x - lx) as f32, (position.y - ly) as f32);
+                }
+                self.last_cursor = Some((position.x, position.y));
+            }
+            WindowEvent::MouseWheel { delta, .. } if !egui_consumed => {
+                let scroll = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(p) => (p.y / 40.0) as f32,
+                };
+                self.camera.zoom(scroll);
+            }
+            WindowEvent::RedrawRequested => {
+                self.render_frame();
+                if let Some(gpu) = &self.gpu {
+                    gpu.window.request_redraw();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn main() -> Result<()> {
+    env_logger::init();
+    let cli = Cli::parse();
+    let meshes = load_initial_meshes(&cli)?;
+
+    if cli.inspect {
+        println!("hoyo-char-studio (inspect mode) — {} mesh(es)", meshes.len());
+        for m in &meshes {
+            let (min, max) = m.bounds();
+            let size: Vec3 = max - min;
+            println!(
+                "  - {}: {} verts, {} tris, size=({:.3}, {:.3}, {:.3}) m",
+                m.name,
+                m.vertices.len(),
+                m.indices.len() / 3,
+                size.x,
+                size.y,
+                size.z
+            );
+        }
+        return Ok(());
+    }
+
+    let event_loop = EventLoop::new()?;
+    let mut app = StudioApp::new(meshes);
+    event_loop.run_app(&mut app)?;
+    Ok(())
+}

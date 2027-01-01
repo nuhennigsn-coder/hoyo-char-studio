@@ -1,0 +1,70 @@
+use glam::Vec3;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum ShaderMode {
+    RampCel,
+    FaceSdf,
+    HairAngelRing,
+}
+
+impl ShaderMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            ShaderMode::RampCel => "Ramp Cel (Body/Cloth)",
+            ShaderMode::FaceSdf => "Face SDF (Head)",
+            ShaderMode::HairAngelRing => "Hair Angel Ring",
+        }
+    }
+}
+
+/// Live NPR lookdev parameters shared between UI controls and GPU uniform buffers.
+#[derive(Clone, Debug)]
+pub struct NprSettings {
+    pub mode: ShaderMode,
+    pub light_azimuth_deg: f32,
+    pub light_elevation_deg: f32,
+    pub base_color: [f32; 4],
+    pub shadow_color: [f32; 4],
+    pub sss_color: [f32; 4],
+    pub rim_color: [f32; 4],
+    pub rim_power: f32,
+    pub shadow_threshold: f32,
+    pub shadow_softness: f32,
+    pub outline_enabled: bool,
+    pub outline_width: f32,
+    pub outline_color: [f32; 4],
+    pub angel_ring_intensity: f32,
+    pub angel_ring_offset: f32,
+    pub angel_ring_width: f32,
+}
+
+impl Default for NprSettings {
+    fn default() -> Self {
+        Self {
+            mode: ShaderMode::RampCel,
+            light_azimuth_deg: 35.0,
+            light_elevation_deg: 25.0,
+            base_color: [0.98, 0.89, 0.84, 1.0],
+            shadow_color: [0.76, 0.62, 0.68, 1.0],
+            sss_color: [0.95, 0.48, 0.42, 1.0],
+            rim_color: [1.0, 0.96, 0.90, 1.0],
+            rim_power: 4.0,
+            shadow_threshold: 0.48,
+            shadow_softness: 0.04,
+            outline_enabled: true,
+            outline_width: 0.0035,
+            outline_color: [0.16, 0.10, 0.13, 1.0],
+            angel_ring_intensity: 0.70,
+            angel_ring_offset: 0.18,
+            angel_ring_width: 0.12,
+        }
+    }
+}
+
+impl NprSettings {
+    pub fn light_dir(&self) -> Vec3 {
+        let az = self.light_azimuth_deg.to_radians();
+        let el = self.light_elevation_deg.to_radians();
+        Vec3::new(el.cos() * az.sin(), el.sin(), el.cos() * az.cos()).normalize()
+    }
+}
