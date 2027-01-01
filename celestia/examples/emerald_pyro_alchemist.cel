@@ -1,0 +1,73 @@
+character "Emerald_Pyro_Alchemist" {
+    archetype: medium_female {
+        height: 1.62m
+        bust_scale: 0.74
+        leg_ratio: 0.54
+    }
+
+    palette {
+        primary: #E86A24
+        secondary: #2E6F40
+        gold: #F4C465
+        hair_ginger: #C84B28
+        ivory: #FAF3E8
+        boot_dark: #3B2720
+    }
+
+    face {
+        eye_shape: sharp_upturned
+        pupil_style: diamond
+        sdf_shadow_smoothness: 0.15
+    }
+
+    hair {
+        shader: cel_hair(color: palette.hair_ginger, shadow_tint: #7A2218)
+        base_cap { volume: 0.38 }
+        fringe "center_arch" { strands: 7 length: eyebrow_level curve: inward_soft }
+        side_locks { length: collarbone taper: sharp_point }
+        braid "ginger_braid" {
+            origin: head.occipital
+            type: single_thick
+            length: natural_waist
+            accessory_at(0.1): ribbon_bow(color: palette.secondary, scale: 0.5)
+        }
+    }
+
+    outfit {
+        layer 1 "ivory_bodice" {
+            type: wrap_bodice(top: sweetheart, bottom: natural_waist)
+            material: silk(color: palette.ivory, outline: #5C4033)
+            trim(edges.top): gold_piping(color: palette.gold, width: 8mm)
+        }
+        layer 2 "emerald_corset_vest" {
+            type: structured_vest(cut: cropped_asymmetric)
+            material: leather_matte(color: palette.secondary)
+            trim(edges.top): gold_piping(color: palette.gold, width: 6mm)
+        }
+        layer 3 "pleated_skirt" {
+            type: pleated_skirt(pleats: 18, length: mid_thigh, flare: 0.55)
+            material: silk(color: palette.secondary)
+        }
+        layer 4 "pyro_swallowtails" {
+            attach_to: waist.back
+            type: split_swallowtail(count: 2, length: knee_level, flare: 0.70)
+            material: silk(color: palette.primary)
+            physics: bone_chain(segments: 4, stiffness: 0.30)
+        }
+        sleeves {
+            symmetry: mirrored
+            type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
+            material: silk(color: palette.primary)
+        }
+        footwear {
+            symmetry: mirrored
+            type: heeled_boots(height: mid_calf, heel: 6cm)
+            material: leather_matte(color: palette.boot_dark)
+        }
+    }
+
+    rigging {
+        standard: humanoid_vrm1
+        facial_blendshapes: anime_arkit_52
+    }
+}

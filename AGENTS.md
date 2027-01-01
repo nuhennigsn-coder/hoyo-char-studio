@@ -43,3 +43,8 @@ python3 python/vtex/vtex_tool.py pack ./tex.vtex personaje.vlad --out personaje_
 - **Baker de Face SDF 16-bit lineal (Blood)**: `(cd blood/sdf-baker && blood run -- face_sdf.pgm 512 12)`
 - **QA de clipping piel ↔ ropa (Rust BVH)**: `cargo run -p hcs-app -- --mesh personaje.vlad --qa-clip`
 - **Exportar desde Blender (`.blend` → `.vlad`)**: `blender --background char.blend --python python/blender_bridge/export_vlad.py -- char.vlad`
+
+## CelestiaDSL (`.cel` → `.vrm` / `.glb` en C23)
+- **Compilar desde CLI**: `(cd celestia && make && ./celc examples/emerald_pyro_alchemist.cel -o out/emerald_pyro_alchemist.vrm)`
+- **Compilar desde MCP**: invocar la herramienta `celestia_compile` en `python/mcp_server/hcs_mcp.py` pasando `cel_code` (o `cel_path`) y `out_path` (`.vrm` para VRM 1.0 + MToon 1.0, o `.glb` para glTF 2.0).
+- **Gramática y Prompt Kit**: `celestia/grammar/celestia_v1.gbnf`, `celestia/grammar/celestia.schema.json`, `celestia/PROMPT_KIT.md`.

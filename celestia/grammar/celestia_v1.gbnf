@@ -1,0 +1,127 @@
+# ============================================================================
+# CELESTIA DSL v1.0 - Formal GBNF Grammar for Constrained Decoding (Local LLMs)
+# ============================================================================
+
+root            ::= ws character-decl ws
+
+character-decl  ::= "character" ws string-lit ws "{" ws
+                    archetype-blk ws
+                    palette-blk ws
+                    face-blk? ws
+                    hair-blk ws
+                    outfit-blk ws
+                    rigging-blk? ws
+                    "}"
+
+# --- 1. Anatomical Base Archetype ---
+archetype-blk   ::= "archetype" ws ":" ws archetype-id ws "{" ws (arch-prop ws)* "}"
+archetype-id    ::= "tall_female" | "medium_female" | "short_female" | "tall_male" | "medium_male"
+arch-prop       ::= ("height" ws ":" ws len-lit)
+                  | ("bust_scale" ws ":" ws unit-float)
+                  | ("leg_ratio" ws ":" ws unit-float)
+                  | ("shoulder_width" ws ":" ws unit-float)
+                  | ("head_proportion" ws ":" ws unit-float)
+
+# --- 2. Typed sRGB Palette ---
+palette-blk     ::= "palette" ws "{" ws (color-decl ws)+ "}"
+color-decl      ::= ident ws ":" ws hex-color
+
+# --- 3. Face & SDF Normals ---
+face-blk        ::= "face" ws "{" ws (face-prop ws)* "}"
+face-prop       ::= ("eye_shape" ws ":" ws ("round_innocent" | "sharp_upturned" | "droopy_calm" | "narrow_fierce"))
+                  | ("eye_slant" ws ":" ws angle-lit)
+                  | ("iris_primary" ws ":" ws color-ref)
+                  | ("pupil_style" ws ":" ws ("diamond" | "star" | "slit" | "standard_round"))
+                  | ("sdf_shadow_smoothness" ws ":" ws unit-float)
+
+# --- 4. StrandField Hair System ---
+hair-blk        ::= "hair" ws "{" ws hair-shader ws (hair-elem ws)+ "}"
+hair-shader     ::= "shader" ws ":" ws "cel_hair" "(" ws "color" ws ":" ws color-ref ws "," ws "shadow_tint" ws ":" ws color-ref ws ")"
+hair-elem       ::= base-cap-decl | fringe-decl | sidelock-decl | backmass-decl | braid-decl | ahoge-decl
+
+base-cap-decl   ::= "base_cap" ws "{" ws "volume" ws ":" ws unit-float ws "}"
+fringe-decl     ::= "fringe" ws string-lit ws "{" ws "strands" ws ":" ws int-1-16 ws "length" ws ":" ws landmark-y ws "curve" ws ":" ws curve-profile ws "}"
+sidelock-decl   ::= "side_locks" ws "{" ws ("symmetry" ws ":" ws sym-mode ws)? "length" ws ":" ws landmark-y ws "taper" ws ":" ws taper-kind ws "}"
+backmass-decl   ::= "back_mass" ws "{" ws "style" ws ":" ws ("bob_cut" | "flowing_layered" | "twin_tails" | "high_ponytail") ws "length" ws ":" ws landmark-y ws "spread" ws ":" ws unit-float ws "}"
+braid-decl      ::= "braid" ws string-lit ws "{" ws "origin" ws ":" ws anchor-ref ws "type" ws ":" ws ("single_thick" | "twin_braids" | "crown_braid" | "fishtail") ws "length" ws ":" ws landmark-y ws (accessory-at ws)* "}"
+ahoge-decl      ::= "ahoge" ws "{" ws "height" ws ":" ws len-lit ws "curl" ws ":" ws angle-lit ws "}"
+
+accessory-at    ::= "accessory_at" "(" unit-float ")" ws ":" ws ornament-expr
+
+# --- 5. Geodesic Layered Outfit (Order 1..8) ---
+outfit-blk      ::= "outfit" ws "{" ws (layer-decl ws)+ (limb-wear-decl ws)* "}"
+layer-decl      ::= "layer" ws layer-idx ws string-lit ws "{" ws
+                    ("symmetry" ws ":" ws sym-mode ws)?
+                    garment-source ws
+                    "material" ws ":" ws material-expr ws
+                    (trim-decl ws)*
+                    (cutout-decl ws)*
+                    (physics-decl ws)?
+                    "}"
+
+garment-source  ::= ("type" ws ":" ws wrap-garment)
+                  | ("attach_to" ws ":" ws anchor-ref ws "type" ws ":" ws free-garment)
+
+wrap-garment    ::= "wrap_bodice" "(" "top" ws ":" ws neckline-id ws "," ws "bottom" ws ":" ws waistline-id ")"
+                  | "structured_vest" "(" "cut" ws ":" ws ("cropped_asymmetric" | "bolero" | "corset_cinched" | "tailcoat_front") ")"
+                  | "pleated_skirt" "(" "pleats" ws ":" ws int-4-48 ws "," ws "length" ws ":" ws landmark-y ws "," ws "flare" ws ":" ws unit-float ")"
+                  | "fitted_shorts" "(" "length" ws ":" ws landmark-y ws "," ws "cuff_fold" ws ":" ws bool-lit ")"
+
+free-garment    ::= "split_swallowtail" "(" "count" ws ":" ws ("2" | "4") ws "," ws "length" ws ":" ws landmark-y ws "," ws "flare" ws ":" ws unit-float ")"
+                  | "draped_cape" "(" "coverage" ws ":" ws ("half_left" | "half_right" | "full_shoulders") ws "," ws "length" ws ":" ws landmark-y ")"
+                  | "ribbon_bow" "(" "span" ws ":" ws len-lit ws "," ws "tails" ws ":" ws len-lit ")"
+
+limb-wear-decl  ::= ("sleeves" | "footwear" | "legwear") ws "{" ws
+                    ("symmetry" ws ":" ws sym-mode ws)?
+                    "type" ws ":" ws limb-type-expr ws
+                    "material" ws ":" ws material-expr ws
+                    (trim-decl ws)*
+                    "}"
+
+limb-type-expr  ::= "detached_puff_cuff" "(" "start" ws ":" ws landmark-arm ws "," ws "end" ws ":" ws landmark-arm ws "," ws "flare_at_wrist" ws ":" ws bool-lit ")"
+                  | "thigh_high_stockings" "(" "top_cut" ws ":" ws ("straight" | "scalloped" | "garter_strapped") ")"
+                  | "heeled_boots" "(" "height" ws ":" ws landmark-leg ws "," ws "heel" ws ":" ws len-lit ")"
+
+trim-decl       ::= "trim" "(" edge-selector ")" ws ":" ws ("gold_piping" | "embossed_border" | "ruffle_lace") "(" "color" ws ":" ws color-ref ws "," ws "width" ws ":" ws len-lit ")"
+cutout-decl     ::= "cutout" "(" anchor-ref ")" ws ":" ws ("diamond" | "teardrop" | "heart_stylized" | "keyhole") "(" "size" ws ":" ws len-lit ")"
+ornament-expr   ::= ("ribbon_bow" | "vision_gem_frame" | "metallic_tassel" | "floral_pin") "(" "color" ws ":" ws color-ref ws "," ws "scale" ws ":" ws unit-float ")"
+
+# --- 6. HoYoverse Cel Materials ---
+material-expr   ::= mat-preset "(" "color" ws ":" ws color-ref (ws "," ws "outline" ws ":" ws color-ref)? (ws "," ws "roughness" ws ":" ws unit-float)? ")"
+mat-preset      ::= "silk" | "leather_matte" | "velvet" | "gold_metallic" | "silver_metallic" | "sheer_tulle" | "gem_emissive"
+
+# --- 7. Physics & Rigging ---
+physics-decl    ::= "physics" ws ":" ws "bone_chain" "(" "segments" ws ":" ws int-1-16 ws "," ws "stiffness" ws ":" ws unit-float ")"
+rigging-blk     ::= "rigging" ws "{" ws "standard" ws ":" ws ("humanoid_vrm1" | "genshin_biped_compat") ws ("facial_blendshapes" ws ":" ws "anime_arkit_52" ws)? "}"
+
+# --- Bounded Lexical Terminals ---
+sym-mode        ::= "mirrored" | "left_only" | "right_only" | "asymmetric_pair"
+curve-profile   ::= "inward_soft" | "outward_flick" | "s_wave" | "straight_sharp"
+taper-kind      ::= "sharp_point" | "split_fork" | "blunt_cut"
+neckline-id     ::= "sweetheart" | "high_mandarin" | "off_shoulder" | "v_plunge" | "halter"
+waistline-id    ::= "empire_underbust" | "natural_waist" | "high_hip" | "v_tapered"
+edge-selector   ::= "edges.top" | "edges.bottom" | "edges.hem" | "edges.cuff" | "edges.all"
+
+anchor-ref      ::= "head.crown" | "head.occipital" | "head.temple_l" | "head.temple_r"
+                  | "neck.front_base" | "neck.nape"
+                  | "chest.sternum" | "chest.upper" | "back.scapula_center"
+                  | "waist.front" | "waist.back" | "waist.hip_l" | "waist.hip_r"
+
+landmark-y      ::= "eyebrow_level" | "chin_level" | "collarbone" | "mid_chest" | "natural_waist" | "mid_back" | "hip_level" | "mid_thigh" | "knee_level" | "ankle_level"
+landmark-arm    ::= "shoulder_cap" | "mid_bicep" | "elbow" | "mid_forearm" | "wrist"
+landmark-leg    ::= "ankle" | "mid_calf" | "below_knee" | "over_knee"
+
+color-ref       ::= ("palette." ident) | hex-color
+hex-color       ::= "#" [0-9A-Fa-f] [0-9A-Fa-f] [0-9A-Fa-f] [0-9A-Fa-f] [0-9A-Fa-f] [0-9A-Fa-f]
+
+unit-float      ::= ("0." [0-9] [0-9]? [0-9]?) | "1.0" | "0.0"
+len-lit         ::= ([0-9]+ ("." [0-9]+)? ("m" | "cm" | "mm"))
+angle-lit       ::= ("-"? [0-9]+ ("." [0-9]+)? ("deg" | "rad"))
+
+layer-idx       ::= [1-8]
+int-1-16        ::= ([1-9] | ("1" [0-6]))
+int-4-48        ::= ([4-9] | ([1-3] [0-9]) | ("4" [0-8]))
+bool-lit        ::= "true" | "false"
+ident           ::= [a-zA-Z_] [a-zA-Z0-9_]*
+string-lit      ::= "\"" [^"\n\r]* "\""
+ws              ::= ([ \t\n\r] | ("//" [^\n\r]*))*

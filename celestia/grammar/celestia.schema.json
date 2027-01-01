@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CelestiaDSL v1.0 Character Specification",
+  "type": "object",
+  "required": ["character", "archetype", "palette", "hair", "outfit"],
+  "properties": {
+    "character": { "type": "string", "minLength": 1 },
+    "archetype": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "enum": ["tall_female", "medium_female", "short_female", "tall_male", "medium_male"] },
+        "height": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|cm|mm)$" },
+        "bust_scale": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "leg_ratio": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "shoulder_width": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "head_proportion": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+    },
+    "hair": {
+      "type": "object",
+      "required": ["color", "shadow_tint"],
+      "properties": {
+        "color": { "type": "string" },
+        "shadow_tint": { "type": "string" },
+        "base_cap_volume": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "fringe": {
+          "type": "object",
+          "properties": {
+            "strands": { "type": "integer", "minimum": 1, "maximum": 16 },
+            "length": { "enum": ["eyebrow_level", "chin_level", "collarbone"] },
+            "curve": { "enum": ["inward_soft", "outward_flick", "s_wave", "straight_sharp"] }
+          }
+        },
+        "braid": {
+          "type": "object",
+          "properties": {
+            "origin": { "enum": ["head.occipital", "head.crown"] },
+            "type": { "enum": ["single_thick", "twin_braids", "crown_braid", "fishtail"] },
+            "length": { "enum": ["collarbone", "mid_chest", "natural_waist", "mid_back", "hip_level", "knee_level"] }
+          }
+        }
+      }
+    },
+    "outfit": {
+      "type": "object",
+      "required": ["layers"],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["index", "name", "type", "material"],
+            "properties": {
+              "index": { "type": "integer", "minimum": 1, "maximum": 8 },
+              "name": { "type": "string" },
+              "type": { "enum": ["wrap_bodice", "structured_vest", "pleated_skirt", "fitted_shorts", "split_swallowtail", "draped_cape"] },
+              "material": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -306,6 +306,19 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "celestia_compile",
+        "description": "Compile CelestiaDSL (.cel) source code or file into a rigged HoYoverse-style .vrm (VRM 1.0 + MToon 1.0) or .glb (glTF 2.0) 3D character using celestia/celc.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["out_path"],
+            "properties": {
+                "cel_code": {"type": "string", "description": "Inline CelestiaDSL (.cel) source code"},
+                "cel_path": {"type": "string", "description": "Path to an existing .cel file"},
+                "out_path": {"type": "string", "description": "Output path ending in .vrm or .glb"},
+            },
+        },
+    },
 ]
 
 
@@ -480,6 +493,33 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             leg_length=args.get("leg_length"),
             s_curve_strength=args.get("s_curve_strength"),
         )
+    if name == "celestia_compile":
+        cel_dir = REPO_ROOT / "celestia"
+        celc_bin = cel_dir / "celc"
+        if not celc_bin.exists():
+            subprocess.run(["make"], cwd=str(cel_dir), check=True, capture_output=True, text=True)
+        out_p = Path(args["out_path"]).resolve()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        tmp_cel: Path | None = None
+        if args.get("cel_code"):
+            tmp_cel = out_p.with_suffix(".cel")
+            tmp_cel.write_text(args["cel_code"], encoding="utf-8")
+            in_p = tmp_cel
+        elif args.get("cel_path"):
+            in_p = Path(args["cel_path"]).resolve()
+        else:
+            raise ValueError("celestia_compile requires either 'cel_code' or 'cel_path'")
+        proc = subprocess.run(
+            [str(celc_bin), str(in_p), "-o", str(out_p)],
+            capture_output=True,
+            text=True,
+        )
+        return {
+            "returncode": proc.returncode,
+            "out_path": str(out_p),
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+        }
     raise ValueError(f"Unknown tool: {name}")
 
 

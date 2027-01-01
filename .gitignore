@@ -25,3 +25,8 @@ tmp/
 Thumbs.db
 .vscode/
 .idea/
+
+# CelestiaDSL build artifacts
+celestia/celc
+celestia/out/*.glb
+celestia/out/*.vrm
