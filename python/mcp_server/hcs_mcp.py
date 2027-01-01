@@ -21,6 +21,7 @@ sys.path.insert(0, str(REPO_ROOT / "python" / "creator"))
 from create_character import ARCHETYPE_HEIGHTS, GENSHIN_PALETTES, create_character
 from hcs_agent import apply_plan, describe_vlad, merge_vlads
 from lipsync import generate_lipsync
+from style_extractor import extract_style_dna
 from vtex_tool import cmd_merge_atlas, cmd_pack, cmd_set_tier, cmd_unpack
 
 BLOOD_BIN = Path(os.environ.get("BLOOD_BIN", str(Path.home() / ".blood" / "blood")))
@@ -230,6 +231,15 @@ TOOLS = [
             "properties": {"vlad_path": {"type": "string"}},
         },
     },
+    {
+        "name": "vlad_extract_style",
+        "description": "Reverse-engineer a reference .vlad character into Style DNA JSON (height, head-to-body ratio, focal triangle distribution, palette tints, Shape Keys).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path"],
+            "properties": {"vlad_path": {"type": "string"}},
+        },
+    },
 ]
 
 
@@ -362,6 +372,8 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             check=True,
         )
         return json.loads(proc.stdout)
+    if name == "vlad_extract_style":
+        return extract_style_dna(Path(args["vlad_path"]))
     raise ValueError(f"Unknown tool: {name}")
 
 

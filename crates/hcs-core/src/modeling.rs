@@ -1,5 +1,5 @@
 use crate::{Mesh, Vertex};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use std::collections::HashMap;
 
 /// Mirrors a mesh across the X=0 symmetry plane, flipping triangle winding and
@@ -241,4 +241,100 @@ pub fn bake_skin_sss_blush(mesh: &mut Mesh, height_m: f32, strength: f32) {
         v.color[2] = v.color[2] * (1.0 - blend) + blush[2] * blend;
     }
 }
+
+/// 2AM "This changed how I make eyes":
+/// Generates a pair of anime concave iris bowls (`Eye_Iris`) recessed by `depth_m`
+/// so camera orbit produces authentic tangent-space parallax depth without cornea clipping.
+pub fn generate_anime_eye_pair(
+    eye_center_y: f32,
+    eye_z: f32,
+    half_separation: f32,
+    radius: f32,
+    concave_depth: f32,
+) -> Mesh {
+    let segs = 16usize;
+    let rings = 4usize;
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+
+    for &side in &[-1.0_f32, 1.0_f32] {
+        let base_v = vertices.len() as u32;
+        let cx = side * half_separation;
+        for r_i in 0..=rings {
+            let frac = r_i as f32 / rings as f32;
+            let rad = radius * frac;
+            // Concave bowl: center is recessed (-Z) by concave_depth, rim sits at eye_z
+            let z_off = -concave_depth * (1.0 - frac * frac);
+            for s in 0..=segs {
+                let theta = (s as f32 / segs as f32) * std::f32::consts::TAU;
+                let x = cx + theta.cos() * rad;
+                let y = eye_center_y + theta.sin() * rad;
+                let z = eye_z + z_off;
+                let u = 0.5 + 0.5 * frac * theta.cos();
+                let v = 0.5 + 0.5 * frac * theta.sin();
+                vertices.push(Vertex::new(Vec3::new(x, y, z), Vec3::Z, Vec2::new(u, v)));
+            }
+        }
+        let stride = (segs + 1) as u32;
+        for r_i in 0..rings as u32 {
+            for s in 0..segs as u32 {
+                let a = base_v + r_i * stride + s;
+                let b = a + 1;
+                let c = a + stride;
+                let d = c + 1;
+                indices.extend_from_slice(&[a, b, c, b, d, c]);
+            }
+        }
+    }
+
+    let mut mesh = Mesh::new("Eye_Iris_Concave", vertices, indices);
+    mesh.compute_smooth_normals();
+    mesh
+}
+
+/// 2AM "How I Rig" — Twist-Bone Weight Falloff:
+/// Computes smooth `[0.0..1.0]` twist weights for each vertex along a limb segment `(start -> end)`
+/// so forearm/upper-arm/thigh twist bones eliminate candy-wrapper pinching.
+pub fn compute_twist_weights(mesh: &Mesh, bone_start: Vec3, bone_end: Vec3) -> Vec<f32> {
+    let axis = bone_end - bone_start;
+    let len_sq = axis.length_squared().max(1e-6);
+    mesh.vertices
+        .iter()
+        .map(|v| {
+            let p = Vec3::from_array(v.position);
+            let t = ((p - bone_start).dot(axis) / len_sq).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod extra_2am_tests {
+    use super::*;
+
+    #[test]
+    fn concave_eye_pair_recesses_center_behind_rim() {
+        let eyes = generate_anime_eye_pair(1.56, 0.09, 0.032, 0.016, 0.003);
+        assert_eq!(eyes.name, "Eye_Iris_Concave");
+        let min_z = eyes.vertices.iter().map(|v| v.position[2]).fold(f32::INFINITY, f32::min);
+        let max_z = eyes.vertices.iter().map(|v| v.position[2]).fold(f32::NEG_INFINITY, f32::max);
+        assert!((max_z - min_z - 0.003).abs() < 1e-4);
+    }
+
+    #[test]
+    fn twist_weights_increase_smoothly_along_limb() {
+        let mesh = Mesh::new(
+            "Forearm",
+            vec![
+                Vertex::new(Vec3::new(0.0, 0.0, 0.0), Vec3::Z, Vec2::ZERO),
+                Vertex::new(Vec3::new(0.15, 0.0, 0.0), Vec3::Z, Vec2::ZERO),
+                Vertex::new(Vec3::new(0.30, 0.0, 0.0), Vec3::Z, Vec2::ZERO),
+            ],
+            vec![0, 1, 2],
+        );
+        let w = compute_twist_weights(&mesh, Vec3::ZERO, Vec3::new(0.30, 0.0, 0.0));
+        assert!(w[0] < 0.01 && (w[1] - 0.5).abs() < 0.01 && w[2] > 0.99);
+    }
+}
+
 

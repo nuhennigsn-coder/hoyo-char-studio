@@ -52,8 +52,9 @@ fn vs_main(in: VertexIn) -> VertexOut {
 }
 
 @fragment
-fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    let n = normalize(in.world_normal);
+fn fs_main(in: VertexOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
+    let raw_n = normalize(in.world_normal);
+    let n = select(-raw_n, raw_n, is_front);
     let l = normalize(npr.light_dir.xyz);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let h = normalize(l + v);
@@ -68,6 +69,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let albedo = textureSample(albedo_tex, npr_sampler, in.uv).rgb;
     let base_rgb = albedo * npr.base_color.rgb * in.color.rgb;
     var color = base_rgb * mix(npr.shadow_color.rgb, vec3<f32>(1.0), ramp_sample);
+
+    // 2AM / HSR / Endfield Hair Inner-Lining: back-facing hair cards get a darker, richer inner tint
+    if (!is_front) {
+        let inner_tint = mix(npr.shadow_color.rgb * 0.72, base_rgb * 0.55, 0.35);
+        return vec4<f32>(inner_tint, 1.0);
+    }
 
     // Dual-band Genshin Angel Ring: crisp primary highlight + soft secondary halo
     let ring_intensity = npr.params1.x;
