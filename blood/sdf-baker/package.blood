@@ -1,0 +1,5 @@
+Package {
+    name: "sdf_baker"
+    version: "0.1.0"
+    entry: "sdf_baker.main"
+}

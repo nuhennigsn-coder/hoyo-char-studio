@@ -1,0 +1,236 @@
+namespace sdf_baker
+
+// 16-bit Linear Face SDF Baker for HoYoverse / Genshin-style anime heads.
+// Uses a 2-pass Chamfer Signed Distance Transform averaged across multiple
+// horizontal light-angle shadow masks, outputting a 16-bit linear PGM (P5).
+
+fn fmin(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+fn fmax(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+fn fclamp(x: f64, lo: f64, hi: f64) -> f64 {
+    fmin(fmax(x, lo), hi)
+}
+
+fn fabs(x: f64) -> f64 {
+    if x < 0.0 { 0.0 - x } else { x }
+}
+
+// Evaluates whether pixel (u, v) in [0, 1] x [0, 1] is lit for a given
+// light threshold t in (0, 1), modeling a stylized Genshin anime face:
+// - smooth cheek contour
+// - subtle forehead arch
+// - stylized nose-bridge teardrop transition near center (u ~ 0.5, v ~ 0.48)
+// - tapered chin near bottom (v ~ 0.85)
+fn is_face_lit(u: f64, v: f64, t: f64) -> bool {
+    let dy_cheek = v - 0.50
+    let cheek_curve = 0.09 * (1.0 - fclamp(dy_cheek * dy_cheek * 6.0, 0.0, 1.0))
+
+    // Nose-bridge teardrop indentation around (u = 0.52, v = 0.48)
+    let nu = (u - 0.52) / 0.10
+    let nv = (v - 0.48) / 0.14
+    let nose_d2 = nu * nu + nv * nv
+    let nose_bump = if nose_d2 < 1.0 { 0.055 * (1.0 - nose_d2) } else { 0.0 }
+
+    // Forehead & chin slight wrap
+    let chin_taper = if v > 0.72 { (v - 0.72) * 0.18 } else { 0.0 }
+    let forehead_wrap = if v < 0.22 { (0.22 - v) * 0.12 } else { 0.0 }
+
+    let effective_u = u + cheek_curve - nose_bump - chin_taper - forehead_wrap
+    effective_u >= t
+}
+
+// 2-pass Chamfer Distance Transform on a binary mask (0 = feature, >0 = background).
+// Returns distance in pixels for every cell.
+fn chamfer_dt(mask: [u8], w: u64, h: u64, target_val: u8) -> Vec<f64> {
+    let total = w * h
+    let big: f64 = (w + h).to_f64() * 2.0
+    let diag: f64 = 1.41421356237
+    let dist = Vec.filled<f64>(total, big)
+
+    // Initialize feature pixels to 0.0
+    let i: u64 = 0
+    while i < total {
+        if mask[i] == target_val {
+            dist[i] = 0.0
+        }
+        i = i + 1
+    }
+
+    // Forward pass (top-left -> bottom-right)
+    let y: u64 = 0
+    while y < h {
+        let x: u64 = 0
+        while x < w {
+            let idx = y * w + x
+            let d = dist[idx]
+            if x > 0 {
+                d = fmin(d, dist[idx - 1] + 1.0)
+            }
+            if y > 0 {
+                let up = idx - w
+                d = fmin(d, dist[up] + 1.0)
+                if x > 0 {
+                    d = fmin(d, dist[up - 1] + diag)
+                }
+                if x + 1 < w {
+                    d = fmin(d, dist[up + 1] + diag)
+                }
+            }
+            dist[idx] = d
+            x = x + 1
+        }
+        y = y + 1
+    }
+
+    // Backward pass (bottom-right -> top-left)
+    let ry: u64 = h
+    while ry > 0 {
+        let y2 = ry - 1
+        let rx: u64 = w
+        while rx > 0 {
+            let x2 = rx - 1
+            let idx = y2 * w + x2
+            let d = dist[idx]
+            if x2 + 1 < w {
+                d = fmin(d, dist[idx + 1] + 1.0)
+            }
+            if y2 + 1 < h {
+                let dn = idx + w
+                d = fmin(d, dist[dn] + 1.0)
+                if x2 > 0 {
+                    d = fmin(d, dist[dn - 1] + diag)
+                }
+                if x2 + 1 < w {
+                    d = fmin(d, dist[dn + 1] + diag)
+                }
+            }
+            dist[idx] = d
+            rx = rx - 1
+        }
+        ry = ry - 1
+    }
+
+    dist
+}
+
+// Bakes a 16-bit linear Face SDF (values in [0..65535]) of size (size x size)
+// by integrating `steps` multi-angle shadow thresholds via signed Chamfer EDT.
+pub fn bake_face_sdf(size: u64, steps: u64) -> Vec<u64> {
+    let total = size * size
+    let accum = Vec.filled<f64>(total, 0.0)
+    let spread = fmax(size.to_f64() * 0.25, 1.0)
+
+    let s: u64 = 0
+    while s < steps {
+        let t = (s.to_f64() + 0.5) / steps.to_f64()
+        let mask = Vec.filled<u8>(total, 0)
+
+        let y: u64 = 0
+        while y < size {
+            let v = (y.to_f64() + 0.5) / size.to_f64()
+            let x: u64 = 0
+            while x < size {
+                let u = (x.to_f64() + 0.5) / size.to_f64()
+                if is_face_lit(u, v, t) {
+                    mask[y * size + x] = 1
+                }
+                x = x + 1
+            }
+            y = y + 1
+        }
+
+        // Signed distance: positive inside lit region, negative in shadow
+        let d_to_shadow = chamfer_dt(mask.view_of(), size, size, 0)
+        let d_to_lit = chamfer_dt(mask.view_of(), size, size, 1)
+
+        let i: u64 = 0
+        while i < total {
+            let signed_d = d_to_shadow[i] - d_to_lit[i]
+            let norm = fclamp(0.5 + (signed_d / (2.0 * spread)), 0.0, 1.0)
+            accum[i] = accum[i] + norm
+            i = i + 1
+        }
+
+        s = s + 1
+    }
+
+    // Normalize accumulated SDF to full 16-bit linear range [0..65535]
+    let min_v: f64 = 1.0e9
+    let max_v: f64 = -1.0e9
+    let i: u64 = 0
+    while i < total {
+        let val = accum[i] / steps.to_f64()
+        accum[i] = val
+        if val < min_v { min_v = val }
+        if val > max_v { max_v = val }
+        i = i + 1
+    }
+
+    let span = fmax(max_v - min_v, 1.0e-6)
+    let out = Vec.filled<u64>(total, 0)
+    let j: u64 = 0
+    while j < total {
+        let n = fclamp((accum[j] - min_v) / span, 0.0, 1.0)
+        let q = (n * 65535.0 + 0.5).to_u64()
+        out[j] = if q > 65535 { 65535 } else { q }
+        j = j + 1
+    }
+    out
+}
+
+// Encodes a 16-bit linear grayscale image as binary PGM (P5, maxval 65535, big-endian).
+pub fn encode_pgm16(size: u64, pixels: [u64]) -> Vec<u8> {
+    let buf = std.bytes.Bytes.with_capacity(32 + size * size * 2)
+    buf.push_str("P5\n${size} ${size}\n65535\n")
+    let i: u64 = 0
+    while i < pixels.len() {
+        let p = pixels[i]
+        let hi: u8 = ((p / 256) % 256).to_u8()
+        let lo: u8 = (p % 256).to_u8()
+        buf.push_byte(hi)
+        buf.push_byte(lo)
+        i = i + 1
+    }
+    std.bytes.Bytes.into_vec(move buf)
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let out_path = if args.len() >= 1 { args[0] } else { "face_sdf_16bit.pgm" }
+        let size: u64 = if args.len() >= 2 { std.num.parse_u64(args[1])? } else { 256 }
+        let steps: u64 = if args.len() >= 3 { std.num.parse_u64(args[2])? } else { 8 }
+
+        let pixels = bake_face_sdf(size, steps)
+        let pgm = encode_pgm16(size, pixels.view_of())
+        let byte_len = pgm.len()
+        std.sys.Fs.write(out_path, pgm)?
+        std.sys.Stdio.write_out("sdf-baker [OK] wrote ${out_path} (${size}x${size}, 16-bit linear PGM, ${steps} angles, ${byte_len} bytes)\n")?
+    }
+}
+
+test "bakes monotonic 16-bit face sdf" {
+    let size: u64 = 32
+    let pixels = bake_face_sdf(size, 6)
+    assert pixels.len() == size * size
+    // Mid-cheek row: left edge should be darker than right edge
+    let row = 16 * size
+    let left_val = pixels[row + 2]
+    let right_val = pixels[row + size - 3]
+    assert left_val < right_val
+}
+
+test "encodes valid 16-bit P5 PGM" {
+    let size: u64 = 16
+    let pixels = bake_face_sdf(size, 4)
+    let pgm = encode_pgm16(size, pixels.view_of())
+    // Header "P5\n16 16\n65535\n" is 15 bytes + 16*16*2 = 512 bytes => 527 bytes
+    assert pgm.len() == 15 + (size * size * 2)
+    assert pgm[0] == 80 // 'P'
+    assert pgm[1] == 53 // '5'
+}
