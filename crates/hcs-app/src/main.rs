@@ -63,6 +63,22 @@ struct Cli {
     /// Proximity radius in millimeters for --qa-clip (default: 15.0 mm)
     #[arg(long, default_value_t = 15.0)]
     qa_margin_mm: f32,
+
+    /// Headless offscreen turntable render into PNGs in the target directory (for AI visual QA)
+    #[arg(long)]
+    render_turntable: Option<PathBuf>,
+
+    /// Number of turntable angles for --render-turntable (default: 4)
+    #[arg(long, default_value_t = 4)]
+    angles: u32,
+
+    /// Output PNG width for --render-turntable
+    #[arg(long, default_value_t = 768)]
+    width: u32,
+
+    /// Output PNG height for --render-turntable
+    #[arg(long, default_value_t = 1024)]
+    height: u32,
 }
 
 fn load_initial_scene(
@@ -834,6 +850,109 @@ fn main() -> Result<()> {
             "qa-fix-clip [OK] repaired {repaired_layers} layer(s) -> {}",
             fix_out.display()
         );
+        return Ok(());
+    }
+
+    if let Some(out_dir) = &cli.render_turntable {
+        std::fs::create_dir_all(out_dir)?;
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: None,
+            force_fallback_adapter: false,
+        }))
+        .or_else(|| {
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                compatible_surface: None,
+                force_fallback_adapter: true,
+            }))
+        })
+        .ok_or_else(|| anyhow::anyhow!("No GPU or software adapter available for headless render"))?;
+
+        let (device, queue) = pollster::block_on(adapter.request_device(
+            &wgpu::DeviceDescriptor {
+                label: Some("hcs_headless_device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: wgpu::Limits::default(),
+                memory_hints: Default::default(),
+            },
+            None,
+        ))?;
+
+        let color_format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let face_sdf_rgba = cli
+            .face_sdf
+            .as_deref()
+            .and_then(hcs_npr::load_pgm16_as_rgba8)
+            .or_else(|| {
+                textures
+                    .iter()
+                    .find(|t| t.role == "face_sdf")
+                    .and_then(|t| hcs_npr::decode_png_rgba8(&t.data))
+            });
+
+        let renderer = NprRenderer::new(
+            &device,
+            &queue,
+            color_format,
+            cli.width,
+            cli.height,
+            face_sdf_rgba,
+        );
+
+        let gpu_meshes: Vec<GpuMesh> = meshes
+            .iter()
+            .map(|m| {
+                let albedo_bg = match_albedo_texture(&m.name, &textures)
+                    .and_then(|t| hcs_npr::decode_png_rgba8(&t.data).map(|img| (t, img)))
+                    .map(|(t, (w, h, rgba))| {
+                        renderer.create_albedo_bind_group(&device, &queue, &t.name, w, h, &rgba)
+                    });
+                GpuMesh::from_mesh(&device, m, albedo_bg)
+            })
+            .collect();
+
+        // Compute combined bounding box across all meshes for auto-framing
+        let mut min_all = Vec3::splat(f32::INFINITY);
+        let mut max_all = Vec3::splat(f32::NEG_INFINITY);
+        for m in &meshes {
+            let (mn, mx) = m.bounds();
+            min_all = min_all.min(mn);
+            max_all = max_all.max(mx);
+        }
+        let center = (min_all + max_all) * 0.5;
+        let height = (max_all.y - min_all.y).max(0.3);
+
+        let mut cam = OrbitCamera::default();
+        cam.target = center;
+        cam.distance = (height * 1.9).clamp(0.8, 12.0);
+        cam.pitch = 0.08;
+
+        let settings = NprSettings::default();
+        let aspect = cli.width as f32 / cli.height.max(1) as f32;
+        let n_angles = cli.angles.max(1);
+
+        for i in 0..n_angles {
+            let deg = (i as f32 / n_angles as f32) * 360.0;
+            cam.yaw = deg.to_radians();
+            let cam_u = CameraUniform::new(cam.view_proj(aspect), cam.eye());
+            renderer.update_uniforms(&queue, &cam_u, &settings);
+            let out_png = out_dir.join(format!("turntable_{i:02}_{:03}deg.png", deg.round() as u32));
+            renderer
+                .render_offscreen_png(
+                    &device,
+                    &queue,
+                    cli.width,
+                    cli.height,
+                    color_format,
+                    &gpu_meshes,
+                    &settings,
+                    &out_png,
+                )
+                .map_err(|e| anyhow::anyhow!(e))?;
+            println!("Rendered {}", out_png.display());
+        }
         return Ok(());
     }
 

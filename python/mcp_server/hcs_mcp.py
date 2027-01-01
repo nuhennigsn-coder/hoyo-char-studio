@@ -107,6 +107,21 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_render_turntable",
+        "description": "Headless offscreen Genshin NPR turntable render of a .vlad character into PNGs for AI visual QA.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path", "out_dir"],
+            "properties": {
+                "vlad_path": {"type": "string"},
+                "out_dir": {"type": "string"},
+                "angles": {"type": "integer", "default": 4},
+                "width": {"type": "integer", "default": 768},
+                "height": {"type": "integer", "default": 1024},
+            },
+        },
+    },
 ]
 
 
@@ -145,6 +160,27 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             check=True,
         )
         return {"output": proc.stdout.strip()}
+    if name == "vlad_render_turntable":
+        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        proc = subprocess.run(
+            [
+                str(hcs_bin),
+                "--mesh",
+                str(args["vlad_path"]),
+                "--render-turntable",
+                str(args["out_dir"]),
+                "--angles",
+                str(args.get("angles", 4)),
+                "--width",
+                str(args.get("width", 768)),
+                "--height",
+                str(args.get("height", 1024)),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {"output": proc.stdout.strip(), "out_dir": args["out_dir"]}
     raise ValueError(f"Unknown tool: {name}")
 
 
