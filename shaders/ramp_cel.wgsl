@@ -53,6 +53,10 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return out;
 }
 
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
 fn aces_filmic(x: vec3<f32>) -> vec3<f32> {
     let a = 2.51;
     let b = 0.03;
@@ -71,36 +75,34 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let ndotl = dot(n, l);
     let half_lambert = ndotl * 0.5 + 0.5;
 
-    // 1. Sample 3-band HoYoverse Shadow Ramp (cool deep shadow -> warm SSS terminator -> clean lit plateau)
-    let threshold = npr.params0.x;
-    let softness = max(npr.params0.y, 0.008);
-    let ramp_u = clamp((half_lambert - threshold) / (softness * 7.5) + 0.5, 0.01, 0.99);
-    let ramp_sample = textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb;
+    // 1. Sample 3-band HoYoverse Shadow Ramp with crisp cel-shading separation
+    let threshold = npr.params0.x + 0.06;
+    let softness = max(npr.params0.y, 0.012);
+    let ramp_u = clamp((half_lambert - threshold) / (softness * 5.0) + 0.5, 0.01, 0.99);
+    let ramp_sample = srgb_to_linear(textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb);
 
-    let albedo = textureSample(albedo_tex, npr_sampler, in.uv).rgb;
-    let base_rgb = albedo * npr.base_color.rgb * in.color.rgb;
+    // 2. Proper linear-space albedo & warm skin/shadow tints (fixes washed-out double-gamma!)
+    let albedo = srgb_to_linear(textureSample(albedo_tex, npr_sampler, in.uv).rgb);
+    let base_lin = albedo * srgb_to_linear(npr.base_color.rgb) * srgb_to_linear(in.color.rgb);
+    let shadow_lin = srgb_to_linear(npr.shadow_color.rgb) * vec3<f32>(0.78, 0.68, 0.76);
+    let sss_lin = srgb_to_linear(npr.sss_color.rgb);
 
-    // 2. Soft matte cel shading (zero plastic white specular blobs on skin!)
-    let shadow_tint = npr.shadow_color.rgb * vec3<f32>(0.88, 0.84, 0.94);
-    let lit_color = base_rgb * mix(shadow_tint, vec3<f32>(1.0), ramp_sample);
+    // 3. Rich 3D cel shading + subtle Lambertian form gradient so anatomy reads crisply
+    let form_shade = mix(0.86, 1.04, clamp(half_lambert, 0.0, 1.0));
+    let lit_color = base_lin * mix(shadow_lin, vec3<f32>(1.0), ramp_sample) * form_shade;
 
-    // 3. Warm peach/rose SSS terminator right along the cel shadow boundary
-    let sss_band = 1.0 - smoothstep(0.0, softness * 3.0, abs(half_lambert - threshold));
-    var color = mix(lit_color, base_rgb * npr.sss_color.rgb * 1.08, sss_band * 0.34);
+    // 4. Warm peach/rose SSS terminator right along the cel shadow boundary
+    let sss_band = 1.0 - smoothstep(0.0, softness * 3.2, abs(half_lambert - threshold));
+    var color = mix(lit_color, base_lin * sss_lin * 1.15, sss_band * 0.42);
 
-    // 4. Subtle cool sky-bounce in deep shadow so shaded areas stay luminous like Genshin/HSR
-    let deep_shadow = 1.0 - smoothstep(0.15, 0.45, half_lambert);
-    let sky_bounce = clamp(n.y * 0.5 + 0.5, 0.0, 1.0) * deep_shadow;
-    color += vec3<f32>(0.10, 0.11, 0.18) * base_rgb * sky_bounce * 0.35;
-
-    // 5. Delicate anime silhouette rim light (never blows out to pure white)
+    // 5. Delicate anime silhouette rim light
     let ndotv = clamp(dot(n, v), 0.0, 1.0);
-    let fresnel = pow(1.0 - ndotv, max(npr.params0.z, 2.5));
-    let rim_mask = smoothstep(0.55, 0.78, fresnel) * smoothstep(-0.15, 0.45, ndotl);
-    color += npr.rim_color.rgb * rim_mask * 0.22;
+    let fresnel = pow(1.0 - ndotv, max(npr.params0.z, 3.0));
+    let rim_mask = smoothstep(0.58, 0.80, fresnel) * smoothstep(-0.1, 0.45, ndotl);
+    color += srgb_to_linear(npr.rim_color.rgb) * rim_mask * 0.25;
 
-    // 6. ACES Filmic tone-mapping for rich, non-clipped anime colors
-    color = aces_filmic(color * 1.05);
+    // 6. ACES Filmic tone-mapping
+    color = aces_filmic(color * 1.15);
 
     return vec4<f32>(color, 1.0);
 }
