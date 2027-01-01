@@ -1,0 +1,50 @@
+{
+  "source": "Google Drive ANIME/ (official HoYoverse PMX + 06_Ingenieria_Inversa_Ropa)",
+  "pmx_forensics": {
+    "Acheron": {
+      "pmx_version": 2.0,
+      "vertices": 30778,
+      "triangles": 46138,
+      "height_pmx_units": 21.9,
+      "height_m_est": 1.752,
+      "wingspan_m_est": 1.224
+    },
+    "Asta": {
+      "pmx_version": 2.0,
+      "vertices": 26749,
+      "triangles": 32869,
+      "height_pmx_units": 20.474,
+      "height_m_est": 1.638,
+      "wingspan_m_est": 1.076
+    },
+    "Bronya": {
+      "pmx_version": 2.0,
+      "vertices": 30683,
+      "triangles": 36272,
+      "height_pmx_units": 20.638,
+      "height_m_est": 1.651,
+      "wingspan_m_est": 1.161
+    },
+    "Castorice": {
+      "pmx_version": 2.0,
+      "vertices": 34870,
+      "triangles": 52293,
+      "height_pmx_units": 21.806,
+      "height_m_est": 1.745,
+      "wingspan_m_est": 1.116
+    },
+    "Clara": {
+      "pmx_version": 2.0,
+      "vertices": 19766,
+      "triangles": 26677,
+      "height_pmx_units": 17.322,
+      "height_m_est": 1.386,
+      "wingspan_m_est": 1.007
+    }
+  },
+  "re_dataset_keys": [
+    "metadata",
+    "cohort_summaries",
+    "models"
+  ]
+}
