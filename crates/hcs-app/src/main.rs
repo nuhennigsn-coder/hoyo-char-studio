@@ -52,6 +52,10 @@ struct Cli {
     #[arg(long)]
     preset: Option<String>,
 
+    /// Native Rust organic body sculptor preset (tall_female, medium_female, short_female, short_curvy, tall_curvy, athletic_slim)
+    #[arg(long)]
+    body_preset: Option<String>,
+
     /// Run BVH skin-vs-cloth clipping QA detector and exit
     #[arg(long)]
     qa_clip: bool,
@@ -119,6 +123,14 @@ fn load_initial_scene(
             (vec![sphere], Vec::new(), Vec::new())
         }
     };
+
+    if let Some(bp_name) = cli.body_preset.as_deref() {
+        if let Some(props) = hcs_core::BodyProportions::from_preset(bp_name) {
+            for m in &mut meshes {
+                *m = hcs_core::sculpt_anime_body(m, &props);
+            }
+        }
+    }
 
     let target_h = cli.normalize_height.or_else(|| {
         cli.preset
