@@ -372,6 +372,7 @@ impl StudioApp {
 
                     ui.separator();
                     ui.checkbox(&mut settings.outline_enabled, "Inverted Hull Outline");
+                    ui.checkbox(&mut settings.through_hair_eyes, "Through-Hair Eyes (Genshin)");
                     ui.add(
                         egui::Slider::new(&mut settings.outline_width, 0.0..=0.015)
                             .text("Outline Width"),

@@ -235,6 +235,7 @@ pub struct NprRenderer {
     face_sdf_pipeline: wgpu::RenderPipeline,
     hair_angel_ring_pipeline: wgpu::RenderPipeline,
     eye_parallax_pipeline: wgpu::RenderPipeline,
+    eye_through_hair_pipeline: wgpu::RenderPipeline,
     stocking_fresnel_pipeline: wgpu::RenderPipeline,
     outline_pipeline: wgpu::RenderPipeline,
     camera_buffer: wgpu::Buffer,
@@ -246,7 +247,7 @@ pub struct NprRenderer {
 }
 
 impl NprRenderer {
-    pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+    pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
     pub fn new(
         device: &wgpu::Device,
@@ -438,6 +439,11 @@ impl NprRenderer {
             color_format,
             Some(wgpu::Face::Back),
         );
+        let eye_through_hair_pipeline = create_through_hair_pipeline(
+            device,
+            &main_pipeline_layout,
+            color_format,
+        );
         let stocking_fresnel_pipeline = create_pipeline(
             device,
             &main_pipeline_layout,
@@ -462,6 +468,7 @@ impl NprRenderer {
             face_sdf_pipeline,
             hair_angel_ring_pipeline,
             eye_parallax_pipeline,
+            eye_through_hair_pipeline,
             stocking_fresnel_pipeline,
             outline_pipeline,
             camera_buffer,
@@ -536,7 +543,10 @@ impl NprRenderer {
                     load: wgpu::LoadOp::Clear(1.0),
                     store: wgpu::StoreOp::Store,
                 }),
-                stencil_ops: None,
+                stencil_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0),
+                    store: wgpu::StoreOp::Store,
+                }),
             }),
             timestamp_writes: None,
             occlusion_query_set: None,
@@ -564,6 +574,23 @@ impl NprRenderer {
             pass.draw_indexed(0..mesh.index_count, 0, 0..1);
         }
 
+        // Genshin Through-Hair Eyes pass: softly draw eyes where occluded behind front bangs
+        if settings.through_hair_eyes {
+            pass.set_pipeline(&self.eye_through_hair_pipeline);
+            for mesh in meshes {
+                if settings.mode.resolve_for_mesh(&mesh.name) == ShaderMode::EyeParallax {
+                    let albedo_bg = mesh
+                        .albedo_bind_group
+                        .as_ref()
+                        .unwrap_or(&self.default_albedo_bg);
+                    pass.set_bind_group(1, albedo_bg, &[]);
+                    pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+                    pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+                }
+            }
+        }
+
         if settings.outline_enabled && settings.outline_width > 0.0 {
             pass.set_pipeline(&self.outline_pipeline);
             for mesh in meshes {
@@ -573,6 +600,56 @@ impl NprRenderer {
             }
         }
     }
+}
+
+fn create_through_hair_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    color_format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("eye_through_hair"),
+        source: wgpu::ShaderSource::Wgsl(EYE_PARALLAX_WGSL.into()),
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("eye_through_hair"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: "vs_main",
+            buffers: &[vertex_buffer_layout()],
+            compilation_options: Default::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: "fs_through_hair",
+            targets: &[Some(wgpu::ColorTargetState {
+                format: color_format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+            compilation_options: Default::default(),
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            strip_index_format: None,
+            front_face: wgpu::FrontFace::Ccw,
+            cull_mode: Some(wgpu::Face::Back),
+            polygon_mode: wgpu::PolygonMode::Fill,
+            unclipped_depth: false,
+            conservative: false,
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: NprRenderer::DEPTH_FORMAT,
+            depth_write_enabled: false,
+            depth_compare: wgpu::CompareFunction::Greater,
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview: None,
+        cache: None,
+    })
 }
 
 fn upload_rgba8_texture(

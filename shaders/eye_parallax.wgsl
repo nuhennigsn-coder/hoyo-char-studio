@@ -77,3 +77,9 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 
     return vec4<f32>(color, 1.0);
 }
+
+@fragment
+fn fs_through_hair(in: VertexOut) -> @location(0) vec4<f32> {
+    let lit = fs_main(in);
+    return vec4<f32>(lit.rgb, 0.38);
+}

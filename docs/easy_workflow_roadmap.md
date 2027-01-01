@@ -25,7 +25,7 @@ Objetivo: que crear un personaje estilo Genshin Impact / HoYoverse tome minutos 
 ## 5. Ojos y Expresiones en 1 Clic
 - [x] Shader **Eye Parallax** (`eye_parallax.wgsl`) con profundidad de iris y brillos anime.
 - [x] Presets de expresiones en 1 clic (*Neutral*, *Happy*, *Wink*, *Surprised*) en `hcs-app`.
-- [ ] Pase de stencil *through-hair* para ojos y cejas a través del flequillo.
+- [x] Pase *through-hair* (`Depth24PlusStencil8` + `fs_through_hair`) para ojos a través del flequillo.
 
 ## 6. Poses, Física y Exportación en 1 Clic
 - [x] Solver **SpringBones** (`hcs-physics`) con colisionadores esfera/cápsula.
