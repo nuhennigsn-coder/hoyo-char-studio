@@ -2171,13 +2171,61 @@ static bool bake_face_sdf_16bit_pgm(const char* out_pgm, uint32_t size) {
     return true;
 }
 
+// Native C23 Quantitative QA Judge (Desafío 03: --strict-qa)
+static bool cel_audit_strict_qa(const CelMeshSoA* mesh) {
+    uint32_t total_tris = mesh->total_indices / 3;
+    uint32_t degen_tris = 0;
+    float max_norm_err = 0.0f;
+    float max_weight_err = 0.0f;
+    float cranial_ratio = 0.0f;
+
+    for (uint32_t s = 0; s < mesh->submesh_count; s++) {
+        const CelSubMesh* sm = &mesh->submeshes[s];
+        if (strcmp(sm->name, "Head_AnimeFace") == 0) {
+            float hh = sm->max_pos[1] - sm->min_pos[1];
+            float hd = sm->max_pos[2] - sm->min_pos[2];
+            cranial_ratio = hd / fmaxf(hh, 1e-6f);
+        }
+        for (uint32_t i = 0; i < sm->vert_count; i++) {
+            uint32_t gi = sm->vert_offset + i;
+            float nx = mesh->norm_x[gi], ny = mesh->norm_y[gi], nz = mesh->norm_z[gi];
+            float nerr = fabsf(sqrtf(nx*nx + ny*ny + nz*nz) - 1.0f);
+            if (nerr > max_norm_err) max_norm_err = nerr;
+            float ws = mesh->weights[gi][0] + mesh->weights[gi][1] + mesh->weights[gi][2] + mesh->weights[gi][3];
+            float werr = fabsf(ws - 1.0f);
+            if (werr > max_weight_err) max_weight_err = werr;
+        }
+        for (uint32_t t = 0; t + 2 < sm->idx_count; t += 3) {
+            uint32_t a = sm->vert_offset + mesh->indices[sm->idx_offset + t + 0];
+            uint32_t b = sm->vert_offset + mesh->indices[sm->idx_offset + t + 1];
+            uint32_t c = sm->vert_offset + mesh->indices[sm->idx_offset + t + 2];
+            Vec3 pa = v3(qlen_to_f32(mesh->pos_qx[a]), qlen_to_f32(mesh->pos_qy[a]), qlen_to_f32(mesh->pos_qz[a]));
+            Vec3 pb = v3(qlen_to_f32(mesh->pos_qx[b]), qlen_to_f32(mesh->pos_qy[b]), qlen_to_f32(mesh->pos_qz[b]));
+            Vec3 pc = v3(qlen_to_f32(mesh->pos_qx[c]), qlen_to_f32(mesh->pos_qy[c]), qlen_to_f32(mesh->pos_qz[c]));
+            float area = 0.5f * v3_len(v3_cross(v3_sub(pb, pa), v3_sub(pc, pa)));
+            if (area < 1e-8f) degen_tris++;
+        }
+    }
+
+    bool ok_degen  = (degen_tris == 0);
+    bool ok_budget = (total_tris >= 35000u && total_tris <= 55000u);
+    bool ok_norm   = (max_norm_err < 1e-3f);
+    bool ok_weight = (max_weight_err <= 1e-6f);
+    bool ok_cran   = (cranial_ratio >= 0.88f && cranial_ratio <= 0.96f);
+    bool all_ok    = ok_degen && ok_budget && ok_norm && ok_weight && ok_cran;
+
+    printf("[CEL-AUDIT C23] %s | tris=%u | degen=%u | norm_err=%.6f | weight_err=%.1e | cranial=%.3f\n",
+           all_ok ? "PASS" : "FAIL", total_tris, degen_tris, max_norm_err, max_weight_err, cranial_ratio);
+    return all_ok;
+}
+
 // ----------------------------------------------------------------------------
 // 9. CLI ENTRYPOINT
 // ----------------------------------------------------------------------------
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: celc <input.cel> [-o <out.glb|out.vrm>] [--check] | --emit-schemas <dir> | --bake-sdf <out.pgm>\n");
+        fprintf(stderr, "Usage: celc <input.cel> [-o <out.glb|out.vrm>] [--check] [--strict-qa] [--no-cull] | --emit-schemas <dir> | --bake-sdf <out.pgm>\n");
         return 1;
     }
     if (strcmp(argv[1], "--emit-schemas") == 0) {
@@ -2196,10 +2244,12 @@ int main(int argc, char** argv) {
     const char* out_file = "out/character.glb";
     bool check_only = false;
     bool enable_cull = true;
+    bool strict_qa = false;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[++i];
         else if (strcmp(argv[i], "--check") == 0) check_only = true;
         else if (strcmp(argv[i], "--no-cull") == 0) enable_cull = false;
+        else if (strcmp(argv[i], "--strict-qa") == 0) strict_qa = true;
     }
 
     FILE* f = fopen(in_file, "rb");
@@ -2335,6 +2385,12 @@ int main(int argc, char** argv) {
                 push_vert(&mesh, gem, v3_add(wb, v3(dx[k]*gr, dy[k]*gr, -fd*0.95f)), v3_norm(v3(dx[k]*0.3f, dy[k]*0.3f, -1.0f)), 0.5f, 0.5f);
             for (int k = 0; k < 4; k++) push_tri(&mesh, gem, g0, g0 + 1 + k, g0 + 1 + ((k + 1) % 4));
         }
+    }
+
+    if (strict_qa && !cel_audit_strict_qa(&mesh)) {
+        fprintf(stderr, "[CEL-ERR] --strict-qa failed: aborting export.\n");
+        free(file_buf);
+        return 2;
     }
 
     if (!write_glb_binary(&mesh, out_file)) {
