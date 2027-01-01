@@ -20,6 +20,7 @@ sys.path.insert(0, str(REPO_ROOT / "python" / "creator"))
 
 from create_character import ARCHETYPE_HEIGHTS, GENSHIN_PALETTES, create_character
 from hcs_agent import apply_plan, describe_vlad, merge_vlads
+from lipsync import generate_lipsync
 from vtex_tool import cmd_merge_atlas, cmd_pack, cmd_set_tier, cmd_unpack
 
 BLOOD_BIN = Path(os.environ.get("BLOOD_BIN", str(Path.home() / ".blood" / "blood")))
@@ -165,6 +166,19 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_lipsync",
+        "description": "Generate timed PMX/Genshin vowel Shape Key keyframes (あ/い/う/え/お) + natural eye blinks (まばたき) from dialogue text for realtime AI avatars.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["text"],
+            "properties": {
+                "text": {"type": "string"},
+                "fps": {"type": "integer", "default": 30},
+                "emotion": {"type": "string", "enum": ["neutral", "happy", "wink", "surprised"], "default": "neutral"},
+            },
+        },
+    },
 ]
 
 
@@ -244,6 +258,12 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             Path(args["vtex_dir"]),
             Path(args["out_png"]),
             tile_size=int(args.get("tile_size", 1024)),
+        )
+    if name == "vlad_lipsync":
+        return generate_lipsync(
+            args["text"],
+            fps=int(args.get("fps", 30)),
+            emotion=args.get("emotion", "neutral"),
         )
     raise ValueError(f"Unknown tool: {name}")
 

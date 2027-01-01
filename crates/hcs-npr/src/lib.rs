@@ -60,7 +60,7 @@ impl From<&NprSettings> for NprUniform {
                 s.angel_ring_intensity,
                 s.angel_ring_offset,
                 s.angel_ring_width,
-                0.0,
+                s.outline_sketchiness,
             ],
         }
     }

@@ -83,6 +83,7 @@ pub struct NprSettings {
     pub angel_ring_intensity: f32,
     pub angel_ring_offset: f32,
     pub angel_ring_width: f32,
+    pub outline_sketchiness: f32,
     pub through_hair_eyes: bool,
 }
 
@@ -105,6 +106,7 @@ impl Default for NprSettings {
             angel_ring_intensity: 0.70,
             angel_ring_offset: 0.18,
             angel_ring_width: 0.12,
+            outline_sketchiness: 0.15,
             through_hair_eyes: true,
         }
     }

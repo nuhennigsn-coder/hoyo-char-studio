@@ -37,7 +37,10 @@ fn vs_main(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     let dist = length(camera.camera_pos.xyz - in.position);
     let dist_scale = clamp(dist * 0.45, 0.5, 2.5);
-    let width = npr.params0.w * in.color.a * dist_scale;
+    // Subtle hand-inked 2D anime brush-stroke variation (0.0 = clean Genshin ink, >0 = sketchy)
+    let sketch = npr.params1.w;
+    let ink_wave = 1.0 + sketch * (0.55 * sin(in.position.y * 42.0 + in.position.x * 29.0) + 0.45 * cos(in.uv.x * 31.0 - in.uv.y * 23.0));
+    let width = npr.params0.w * in.color.a * dist_scale * max(ink_wave, 0.25);
     let extruded = in.position + normalize(in.smooth_normal) * width;
     out.clip_pos = camera.view_proj * vec4<f32>(extruded, 1.0);
     return out;

@@ -396,6 +396,10 @@ impl StudioApp {
                         egui::Slider::new(&mut settings.outline_width, 0.0..=0.015)
                             .text("Outline Width"),
                     );
+                    ui.add(
+                        egui::Slider::new(&mut settings.outline_sketchiness, 0.0..=0.6)
+                            .text("Sketchy 2D Ink"),
+                    );
 
                     if settings.mode == ShaderMode::HairAngelRing || settings.mode == ShaderMode::Auto {
                         ui.separator();
