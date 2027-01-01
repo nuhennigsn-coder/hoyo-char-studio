@@ -183,6 +183,7 @@ def build_library(out_dir: Path | None = None) -> dict:
             "name": part_id,
             "archetype": rust_archetype,
             "scale_meters": height_map.get(archetype, 1.68),
+            "slots": {},
             "category": category,
             "tags": tags,
         }
