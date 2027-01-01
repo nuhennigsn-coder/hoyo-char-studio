@@ -1,4 +1,9 @@
+pub mod cull_budget;
 pub mod stress_pose;
+pub use cull_budget::{
+    analyze_focal_poly_budget, cull_hidden_skin_triangles, CullReport, FocalBudgetReport,
+    ZoneBudget,
+};
 pub use stress_pose::{
     deform_mesh_for_pose, run_stress_pose_qa, PoseQaResult, StressPosePreset, StressPoseSuiteReport,
 };

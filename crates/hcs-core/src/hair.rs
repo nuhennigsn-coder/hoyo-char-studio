@@ -128,4 +128,104 @@ mod tests {
         assert!((mesh.vertices.first().unwrap().uv[1] - 0.0).abs() < 1e-5);
         assert!((mesh.vertices.last().unwrap().uv[1] - 1.0).abs() < 1e-5);
     }
+
+    #[test]
+    fn generates_interlocking_three_strand_braid() {
+        let braid = BraidSpec {
+            name: "Hair_Braid_Back".into(),
+            control_points: vec![
+                Vec3::new(0.0, 1.55, -0.09),
+                Vec3::new(0.0, 1.30, -0.11),
+                Vec3::new(0.0, 1.05, -0.10),
+            ],
+            length_segments: 16,
+            strand_radius: 0.012,
+            braid_width: 0.022,
+            twists: 4.0,
+            head_center: Vec3::new(0.0, 1.55, 0.0),
+        };
+        let mesh = braid.build_mesh();
+        assert_eq!(mesh.vertices.len(), 3 * 17 * 4);
+        assert_eq!(mesh.indices.len() % 3, 0);
+        assert!(!mesh.indices.is_empty());
+    }
 }
+
+/// 2AM "Braid Tech": procedural low-poly 3-strand interlocking anime braid generator.
+/// Each strand follows a figure-8 / helical wave along the spine with continuous UVs
+/// so a single HoYoverse hair texture + Angel Ring shader wraps cleanly.
+#[derive(Clone, Debug)]
+pub struct BraidSpec {
+    pub name: String,
+    pub control_points: Vec<Vec3>,
+    pub length_segments: usize,
+    pub strand_radius: f32,
+    pub braid_width: f32,
+    pub twists: f32,
+    pub head_center: Vec3,
+}
+
+impl BraidSpec {
+    pub fn build_mesh(&self) -> Mesh {
+        let segs = self.length_segments.max(6);
+        let spine = sample_polyline(&self.control_points, segs);
+        let mut vertices = Vec::with_capacity(3 * (segs + 1) * 4);
+        let mut indices = Vec::with_capacity(3 * segs * 4 * 6);
+
+        for strand_idx in 0..3 {
+            let phase = (strand_idx as f32) * std::f32::consts::TAU / 3.0;
+            let base_vert = vertices.len() as u32;
+
+            for (i, &center) in spine.iter().enumerate() {
+                let t = i as f32 / segs as f32;
+                let tangent = if i == 0 {
+                    (spine[1] - spine[0]).normalize_or_zero()
+                } else if i == segs {
+                    (spine[segs] - spine[segs - 1]).normalize_or_zero()
+                } else {
+                    (spine[i + 1] - spine[i - 1]).normalize_or_zero()
+                };
+                let ref_up = if tangent.y.abs() > 0.9 { Vec3::Z } else { Vec3::Y };
+                let right = tangent.cross(ref_up).normalize_or_zero();
+                let forward = right.cross(tangent).normalize_or_zero();
+
+                let taper = (1.0 - t * 0.65).max(0.2);
+                let angle = t * self.twists * std::f32::consts::TAU + phase;
+                // Interlocking braid weave: sinusoidal X + double-frequency Z over/under
+                let offset = right * (angle.sin() * self.braid_width * taper)
+                    + forward * ((2.0 * angle).sin() * self.braid_width * 0.45 * taper);
+                let p = center + offset;
+                let r = self.strand_radius * taper;
+
+                let profile = [
+                    (right * r, right, 0.0_f32),
+                    (forward * r, forward, 0.33_f32),
+                    (-right * r, -right, 0.66_f32),
+                    (-forward * r, -forward, 1.0_f32),
+                ];
+                for (po, n, u) in profile {
+                    vertices.push(Vertex::new(p + po, n, glam::Vec2::new(u, t)));
+                }
+            }
+
+            for i in 0..segs {
+                let row0 = base_vert + (i * 4) as u32;
+                let row1 = base_vert + ((i + 1) * 4) as u32;
+                for k in 0..4u32 {
+                    let k_next = (k + 1) % 4;
+                    let a = row0 + k;
+                    let b = row0 + k_next;
+                    let c = row1 + k;
+                    let d = row1 + k_next;
+                    indices.extend_from_slice(&[a, c, b, b, c, d]);
+                }
+            }
+        }
+
+        let mut mesh = Mesh::new(self.name.clone(), vertices, indices);
+        mesh.apply_spherical_normal_transfer(self.head_center, 0.65);
+        mesh.compute_smooth_normals();
+        mesh
+    }
+}
+

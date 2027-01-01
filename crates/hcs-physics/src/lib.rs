@@ -197,4 +197,114 @@ mod tests {
             assert!(dist >= 0.12 + j.hit_radius - 1e-3);
         }
     }
+
+    #[test]
+    fn four_bone_jiggle_cluster_clamps_and_damps() {
+        let mut cluster = FourBoneJiggleCluster::bust_preset("Bust_L", Vec3::new(0.08, 1.25, 0.10));
+        // Strong sudden upward impulse
+        cluster.step(1.0 / 60.0, Vec3::new(0.0, 50.0, 0.0));
+        for bone in &cluster.bones {
+            assert!(bone.offset.length() <= bone.max_displacement + 1e-4);
+        }
+        // Damping should settle toward zero over time
+        let peak = cluster.bones[1].offset.length();
+        for _ in 0..120 {
+            cluster.step(1.0 / 60.0, Vec3::ZERO);
+        }
+        assert!(cluster.bones[1].offset.length() < peak * 0.25);
+    }
 }
+
+/// 2AM "4 Bones, trust me" AAA gacha jiggle physics setup:
+/// 4 coupled spring bones (Root -> Primary -> Secondary -> Tip) with anisotropic stiffness
+/// and hard displacement clamping so bust, hair clusters, and ribbons never explode or clip.
+#[derive(Clone, Debug)]
+pub struct JiggleBone {
+    pub role: &'static str,
+    pub rest_position: Vec3,
+    pub offset: Vec3,
+    pub velocity: Vec3,
+    pub stiffness: Vec3,
+    pub damping: f32,
+    pub max_displacement: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct FourBoneJiggleCluster {
+    pub name: String,
+    pub bones: [JiggleBone; 4],
+    pub coupling: f32,
+}
+
+impl FourBoneJiggleCluster {
+    /// Calibrated HoYoverse / WuWa 4-bone bust jiggle preset (real-scale meters).
+    pub fn bust_preset(name: impl Into<String>, anchor: Vec3) -> Self {
+        Self {
+            name: name.into(),
+            coupling: 0.35,
+            bones: [
+                JiggleBone {
+                    role: "root_anchor",
+                    rest_position: anchor,
+                    offset: Vec3::ZERO,
+                    velocity: Vec3::ZERO,
+                    stiffness: Vec3::new(260.0, 220.0, 280.0),
+                    damping: 18.0,
+                    max_displacement: 0.006,
+                },
+                JiggleBone {
+                    role: "primary_mass",
+                    rest_position: anchor + Vec3::new(0.0, -0.015, 0.035),
+                    offset: Vec3::ZERO,
+                    velocity: Vec3::ZERO,
+                    stiffness: Vec3::new(140.0, 110.0, 160.0),
+                    damping: 11.0,
+                    max_displacement: 0.018,
+                },
+                JiggleBone {
+                    role: "secondary_follow",
+                    rest_position: anchor + Vec3::new(0.0, -0.025, 0.060),
+                    offset: Vec3::ZERO,
+                    velocity: Vec3::ZERO,
+                    stiffness: Vec3::new(110.0, 90.0, 130.0),
+                    damping: 9.5,
+                    max_displacement: 0.022,
+                },
+                JiggleBone {
+                    role: "tip_damper",
+                    rest_position: anchor + Vec3::new(0.0, -0.030, 0.075),
+                    offset: Vec3::ZERO,
+                    velocity: Vec3::ZERO,
+                    stiffness: Vec3::new(95.0, 80.0, 110.0),
+                    damping: 12.0,
+                    max_displacement: 0.024,
+                },
+            ],
+        }
+    }
+
+    /// Advances all 4 coupled spring bones by `dt` under an external acceleration (e.g. torso motion).
+    pub fn step(&mut self, dt: f32, external_accel: Vec3) {
+        let dt = dt.clamp(1e-4, 1.0 / 30.0);
+        let mut parent_offset = Vec3::ZERO;
+        for b in &mut self.bones {
+            let coupled_target = parent_offset * self.coupling;
+            let disp = b.offset - coupled_target;
+            let spring_force = -Vec3::new(
+                disp.x * b.stiffness.x,
+                disp.y * b.stiffness.y,
+                disp.z * b.stiffness.z,
+            );
+            let damp_force = -b.velocity * b.damping;
+            b.velocity += (spring_force + damp_force + external_accel) * dt;
+            b.offset += b.velocity * dt;
+            let len = b.offset.length();
+            if len > b.max_displacement {
+                b.offset = b.offset * (b.max_displacement / len);
+                b.velocity *= 0.4;
+            }
+            parent_offset = b.offset;
+        }
+    }
+}
+

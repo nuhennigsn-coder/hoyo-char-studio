@@ -64,6 +64,14 @@ struct Cli {
     #[arg(long)]
     qa_stress_poses: bool,
 
+    /// Remove skin triangles completely occluded behind opaque clothing and save optimized .vlad
+    #[arg(long)]
+    qa_cull_skin: Option<PathBuf>,
+
+    /// Analyze triangle density across focal zones (face/eyes, hair, cloth, body) and output JSON
+    #[arg(long)]
+    qa_focal_budget: bool,
+
     /// Proximity radius in millimeters for --qa-clip / --qa-stress-poses (default: 15.0 mm)
     #[arg(long, default_value_t = 15.0)]
     qa_margin_mm: f32,
@@ -815,6 +823,41 @@ fn main() -> Result<()> {
         let height = (max.y - min.y).max(0.5);
         let proximity_m = (cli.qa_margin_mm / 1000.0).max(0.001);
         let report = hcs_qa::run_stress_pose_qa(skin_mesh, &others, height, proximity_m);
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(());
+    }
+
+    if cli.qa_focal_budget {
+        let report = hcs_qa::analyze_focal_poly_budget(&meshes);
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(());
+    }
+
+    if let Some(cull_out) = &cli.qa_cull_skin {
+        let skin_idx = meshes
+            .iter()
+            .position(|m| {
+                let l = m.name.to_ascii_lowercase();
+                l.contains("body") || l.contains("skin") || l.contains("体") || l.contains("肌")
+            })
+            .unwrap_or(0);
+        let clothes: Vec<&Mesh> = meshes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != skin_idx)
+            .map(|(_, m)| m)
+            .collect();
+        let (culled_skin, report) =
+            hcs_qa::cull_hidden_skin_triangles(&meshes[skin_idx], &clothes, 0.04);
+        let mut out_meshes = meshes.clone();
+        out_meshes[skin_idx] = culled_skin;
+        let doc = hcs_io::VladDocument {
+            manifest: None,
+            meshes: out_meshes,
+            morphs,
+            textures,
+        };
+        hcs_io::write_vlad(cull_out, &doc)?;
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(());
     }

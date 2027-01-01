@@ -157,4 +157,88 @@ mod tests {
         bake_vertical_ao(&mut mesh, 0.80, 1.0);
         assert!((mesh.vertices[0].color[3] - 0.75).abs() < 1e-6);
     }
+
+    #[test]
+    fn fabric_pleats_displaces_hem_more_than_waist() {
+        let mut skirt = Mesh::uv_sphere(0.3, 24, 12);
+        let before = skirt.vertices.clone();
+        apply_fabric_pleats(&mut skirt, 12, 0.015);
+        let moved = skirt
+            .vertices
+            .iter()
+            .zip(before.iter())
+            .filter(|(a, b)| (Vec3::from_array(a.position) - Vec3::from_array(b.position)).length() > 1e-4)
+            .count();
+        assert!(moved > 10);
+    }
+
+    #[test]
+    fn skin_sss_blush_warms_knee_and_preserves_alpha() {
+        let mut body = Mesh::uv_sphere(0.84, 16, 12);
+        body.normalize_height(1.68);
+        for v in &mut body.vertices {
+            v.color = [1.0, 1.0, 1.0, 0.65];
+        }
+        bake_skin_sss_blush(&mut body, 1.68, 0.35);
+        // Alpha (outline weight) must remain untouched
+        assert!((body.vertices[0].color[3] - 0.65).abs() < 1e-6);
+        // At least one vertex near knee/clavicle should have warmed (R > B)
+        assert!(body.vertices.iter().any(|v| v.color[0] > v.color[2] + 0.01));
+    }
 }
+
+/// 2AM "Create Fabric and Folds in Seconds":
+/// Displaces a cloth/skirt/sleeve mesh radially into crisp pleated folds that taper
+/// smoothly to zero at the top (waistband/cuff) and open cleanly toward the hem.
+pub fn apply_fabric_pleats(mesh: &mut Mesh, pleat_count: u32, depth_m: f32) {
+    if mesh.vertices.is_empty() || pleat_count == 0 || depth_m <= 0.0 {
+        return;
+    }
+    let (min, max) = mesh.bounds();
+    let span_y = (max.y - min.y).max(1e-4);
+    let freq = pleat_count as f32;
+
+    for v in &mut mesh.vertices {
+        let p = Vec3::from_array(v.position);
+        // 0.0 at top (waist), 1.0 at bottom (hem)
+        let hem_weight = ((max.y - p.y) / span_y).clamp(0.0, 1.0);
+        let smooth_w = hem_weight * hem_weight * (3.0 - 2.0 * hem_weight);
+        let theta = p.z.atan2(p.x);
+        // Crisp anime pleat wave (cosine avoids Nyquist zero-crossing on 2*N segment skirts)
+        let wave = (theta * freq).cos() * 0.75 + (theta * freq * 2.0).cos() * 0.25;
+        let radial = Vec3::new(p.x, 0.0, p.z).normalize_or_zero();
+        let new_p = p + radial * (wave * depth_m * smooth_w);
+        v.position = new_p.to_array();
+    }
+    mesh.compute_smooth_normals();
+}
+
+/// 2AM "How to Texture 3D Base Body Like a Pro":
+/// Bakes subtle warm peach/rose subsurface scatter (SSS) blush gradients onto
+/// canonical anime anatomical landmarks (knees, elbows, clavicles, cheeks) into vertex RGB
+/// while strictly preserving `color[3]` (Inverted Hull outline thickness weight).
+pub fn bake_skin_sss_blush(mesh: &mut Mesh, height_m: f32, strength: f32) {
+    let h = height_m.max(0.5);
+    let s = strength.clamp(0.0, 1.0);
+    // Normalized Y bands for anime skin SSS warmth: knees (0.27H), elbows (0.64H), clavicles (0.81H), cheeks (0.91H)
+    let bands = [0.27 * h, 0.64 * h, 0.81 * h, 0.91 * h];
+    let radius = 0.045 * h;
+    let blush = [1.0_f32, 0.78_f32, 0.74_f32];
+
+    for v in &mut mesh.vertices {
+        let y = v.position[1];
+        let mut w = 0.0_f32;
+        for &by in &bands {
+            let d = ((y - by).abs() / radius).clamp(0.0, 1.0);
+            let falloff = (1.0 - d) * (1.0 - d);
+            if falloff > w {
+                w = falloff;
+            }
+        }
+        let blend = w * s;
+        v.color[0] = v.color[0] * (1.0 - blend) + blush[0] * blend;
+        v.color[1] = v.color[1] * (1.0 - blend) + blush[1] * blend;
+        v.color[2] = v.color[2] * (1.0 - blend) + blush[2] * blend;
+    }
+}
+

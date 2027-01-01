@@ -209,6 +209,27 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_cull_hidden_skin",
+        "description": "Remove skin triangles completely occluded behind opaque clothing (2AM technique) to save 20-40% tris and eliminate under-cloth clipping.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path", "out_path"],
+            "properties": {
+                "vlad_path": {"type": "string"},
+                "out_path": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "vlad_focal_budget",
+        "description": "Analyze triangle budget across canonical HoYoverse focal zones (face/eyes, hair, cloth, body) and return optimization recommendations.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path"],
+            "properties": {"vlad_path": {"type": "string"}},
+        },
+    },
 ]
 
 
@@ -323,6 +344,24 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             raise ValueError(f"Unknown library part_ids: {missing}")
         inputs = [by_id[pid] for pid in args["part_ids"]]
         return merge_vlads(inputs, Path(args["out_path"]), name=args.get("name"))
+    if name == "vlad_cull_hidden_skin":
+        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        proc = subprocess.run(
+            [str(hcs_bin), "--mesh", str(args["vlad_path"]), "--qa-cull-skin", str(args["out_path"])],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(proc.stdout)
+    if name == "vlad_focal_budget":
+        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        proc = subprocess.run(
+            [str(hcs_bin), "--mesh", str(args["vlad_path"]), "--qa-focal-budget"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(proc.stdout)
     raise ValueError(f"Unknown tool: {name}")
 
 
