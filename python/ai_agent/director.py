@@ -20,25 +20,35 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python" / "ai_agent"))
 sys.path.insert(0, str(ROOT / "python" / "vtex"))
+sys.path.insert(0, str(ROOT / "python" / "creator"))
 
 from bake_maps import bake_vtex_maps  # noqa: E402
 from hcs_agent import merge_vlads  # noqa: E402
+from organic_body import sculpt_organic_body  # noqa: E402
 from style_extractor import extract_style_dna  # noqa: E402
 
 BLOOD_BIN = Path(os.environ.get("BLOOD_BIN", str(Path.home() / ".blood" / "blood")))
 
 
-def _parse_prompt(prompt: str) -> dict[str, str]:
+def _parse_prompt(prompt: str) -> dict[str, Any]:
     p = prompt.lower()
-    if any(k in p for k in ("male", "hombre", "chico", "caballero", "tall_male")):
-        body = "body_tall_male_180"
+    if any(k in p for k in ("baja", "bajo", "petite", "short", "chica", "pequeña")):
+        archetype = "short_female"
+        height_m = 1.45
+    elif any(k in p for k in ("male", "hombre", "chico", "caballero", "tall_male")):
         archetype = "tall_male"
+        height_m = 1.80
     elif any(k in p for k in ("medium", "mediana", "teen", "juvenil")):
-        body = "body_medium_female_158"
         archetype = "medium_female"
+        height_m = 1.58
     else:
-        body = "body_tall_female_168"
         archetype = "tall_female"
+        height_m = 1.68
+
+    bust_scale = 1.38 if any(k in p for k in ("senos grandes", "pecho grande", "busto grande", "busty", "curvy")) else 1.05
+    glute_scale = 1.42 if any(k in p for k in ("gluteos grandes", "glúteos grandes", "bluteos grandes", "curvy", "caderas")) else 1.05
+    hip_scale = 1.18 if glute_scale > 1.1 else 1.02
+    waist_scale = 0.90 if (bust_scale > 1.1 or glute_scale > 1.1) else 0.98
 
     if any(k in p for k in ("twintail", "coleta", "idol")):
         hair = "hair_twintails"
@@ -60,9 +70,12 @@ def _parse_prompt(prompt: str) -> dict[str, str]:
 
     return {
         "archetype": archetype,
+        "height_m": height_m,
+        "bust_scale": bust_scale,
+        "glute_scale": glute_scale,
+        "hip_scale": hip_scale,
+        "waist_scale": waist_scale,
         "element": element,
-        "body": body,
-        "head": "head_anime_standard",
         "hair": hair,
         "outfit": outfit,
     }
@@ -72,17 +85,24 @@ def direct_character(prompt: str, out_dir: Path, name: str = "Directed_Hero") ->
     out_dir.mkdir(parents=True, exist_ok=True)
     plan = _parse_prompt(prompt)
 
-    catalog = json.loads((ROOT / "assets" / "library" / "catalog.json").read_text(encoding="utf-8"))
-    by_id = {p["id"]: ROOT / p["path"] for p in catalog["parts"]}
-    part_ids = [plan["body"], plan["head"], plan["hair"], plan["outfit"]]
-    inputs = [by_id[pid] for pid in part_ids]
-
     vlad_path = out_dir / f"{name}.vlad"
     vrm_path = out_dir / f"{name}.vrm"
     vtex_dir = out_dir / f"{name}.vtex"
 
-    # 1. Assemble modular .vlad
-    merge_res = merge_vlads(inputs, vlad_path, name=name)
+    # 1. Organically sculpt real 18-zone anime base body (with 2AM S-curve & cleavage/glute shaping)
+    real_base = ROOT / "assets/library/bodies/body_real_anime_base.vlad"
+    sculpt_res = sculpt_organic_body(
+        real_base,
+        vlad_path,
+        height_m=plan["height_m"],
+        bust_scale=plan["bust_scale"],
+        glute_scale=plan["glute_scale"],
+        hip_scale=plan["hip_scale"],
+        waist_scale=plan["waist_scale"],
+        thigh_scale=1.10 if plan["glute_scale"] > 1.1 else 1.0,
+        s_curve_strength=1.0,
+    )
+    merge_res = {"summary": {"vertices": sculpt_res["vertices"], "triangles": sculpt_res["triangles"], "anatomical_zones": sculpt_res["anatomical_zones_count"]}}
 
     # 2. Bake Curvature + Outline Mask maps into .vtex
     baked = bake_vtex_maps(vlad_path, vtex_dir, size=256)
