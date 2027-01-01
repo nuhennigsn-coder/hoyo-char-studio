@@ -93,6 +93,39 @@ static void hex_to_linear_rgb(uint32_t hex, float out_rgb[3]) {
     }
 }
 
+typedef struct { float L, a, b; } OKLab;
+
+static OKLab hex_to_oklab(uint32_t hex) {
+    float rgb[3];
+    hex_to_linear_rgb(hex, rgb);
+    float l = 0.4122214708f * rgb[0] + 0.5363325363f * rgb[1] + 0.0514459929f * rgb[2];
+    float m = 0.2119034982f * rgb[0] + 0.6806995451f * rgb[1] + 0.1073969566f * rgb[2];
+    float s = 0.0883024619f * rgb[0] + 0.2817188376f * rgb[1] + 0.6299787005f * rgb[2];
+    float l_ = cbrtf(fmaxf(l, 0.0f));
+    float m_ = cbrtf(fmaxf(m, 0.0f));
+    float s_ = cbrtf(fmaxf(s, 0.0f));
+    return (OKLab){
+        0.2104542553f * l_ + 0.7936177850f * m_ - 0.0040720468f * s_,
+        1.9779984951f * l_ - 2.4285922050f * m_ + 0.4505937099f * s_,
+        0.0259040371f * l_ + 0.7827717662f * m_ - 0.8086757660f * s_
+    };
+}
+
+static float oklab_delta_e(OKLab x, OKLab y) {
+    float dL = x.L - y.L, da = x.a - y.a, db = x.b - y.b;
+    return sqrtf(dL * dL + da * da + db * db);
+}
+
+static void oklab_to_linear_rgb(OKLab c, float out_rgb[3]) {
+    float l_ = c.L + 0.3963377774f * c.a + 0.2158037573f * c.b;
+    float m_ = c.L - 0.1055613458f * c.a - 0.0638541728f * c.b;
+    float s_ = c.L - 0.0894841775f * c.a - 1.2914855480f * c.b;
+    float l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+    out_rgb[0] = fminf(fmaxf(+4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s, 0.0f), 1.0f);
+    out_rgb[1] = fminf(fmaxf(-1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s, 0.0f), 1.0f);
+    out_rgb[2] = fminf(fmaxf(-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s, 0.0f), 1.0f);
+}
+
 // ----------------------------------------------------------------------------
 // 2. SEMANTIC INTERMEDIATE REPRESENTATION (SemaCharacterIR)
 // ----------------------------------------------------------------------------
@@ -770,6 +803,7 @@ typedef struct __attribute__((aligned(64))) CelMeshSoA {
 } CelMeshSoA;
 
 static CelSubMesh* begin_submesh(CelMeshSoA* m, const char* name, uint32_t hex, float rough, float metal) {
+    if (m->submesh_count >= MAX_SUBMESHES) return &m->submeshes[MAX_SUBMESHES - 1];
     CelSubMesh* s = &m->submeshes[m->submesh_count++];
     memset(s, 0, sizeof(*s));
     snprintf(s->name, sizeof(s->name), "%s", name);
@@ -810,6 +844,7 @@ static void auto_skin_vertex(float H, Vec3 p, uint16_t out_j[4], float out_w[4])
 }
 
 static uint32_t push_vert(CelMeshSoA* m, CelSubMesh* s, Vec3 p, Vec3 n, float u, float v) {
+    if (m->total_verts >= MAX_SOA_VERTS) return (s->vert_count > 0) ? (s->vert_count - 1) : 0;
     uint32_t gi = m->total_verts++;
     uint32_t li = s->vert_count++;
     m->pos_qx[gi] = (QLength64)((double)p.x * (double)QLEN_ONE_M);
@@ -835,6 +870,7 @@ static uint32_t push_vert(CelMeshSoA* m, CelSubMesh* s, Vec3 p, Vec3 n, float u,
 }
 
 static void push_tri(CelMeshSoA* m, CelSubMesh* s, uint32_t a, uint32_t b, uint32_t c) {
+    if (m->total_indices + 3 > MAX_SOA_INDICES) return;
     uint32_t i = m->total_indices;
     m->indices[i + 0] = a; m->indices[i + 1] = b; m->indices[i + 2] = c;
     m->total_indices += 3; s->idx_count += 3;
@@ -1654,8 +1690,10 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
 
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
         float rgb[3]; hex_to_linear_rgb(mesh->submeshes[s].hex_color, rgb);
-        // Warm-shifted anime shade color (avoids muddy gray)
-        float shade[3] = { rgb[0] * 0.68f, rgb[1] * 0.56f, rgb[2] * 0.62f };
+        // OKLab perceptual warm-shifted anime shade color (prevents muddy gray shadows)
+        OKLab lab = hex_to_oklab(mesh->submeshes[s].hex_color);
+        OKLab shade_lab = { fmaxf(lab.L * 0.74f, 0.08f), lab.a * 1.12f + 0.018f, lab.b * 0.92f - 0.008f };
+        float shade[3]; oklab_to_linear_rgb(shade_lab, shade);
         JP("%s{\"name\":\"Mat_%s\",\"doubleSided\":true,"
            "\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.5f,%.5f,%.5f,1.0],"
            "\"metallicFactor\":%.3f,\"roughnessFactor\":%.3f}",
@@ -1768,14 +1806,17 @@ int main(int argc, char** argv) {
     if (!has_back_motion) {
         fprintf(stderr, "[CEL-WARN] BackSilhouettePass: no dynamic back element (braid/back_mass/swallowtail/cape).\n");
     }
-    if (ir.hair_color_hex == ir.hair_shadow_hex) {
-        fprintf(stderr, "[CEL-WARN] ToonContrastPass: hair color and shadow_tint are identical.\n");
+    OKLab hair_lab = hex_to_oklab(ir.hair_color_hex);
+    OKLab shad_lab = hex_to_oklab(ir.hair_shadow_hex);
+    float dE = oklab_delta_e(hair_lab, shad_lab);
+    if (dE < 0.08f) {
+        fprintf(stderr, "[CEL-WARN] OKLabContrastPass: hair/shadow_tint DeltaE=%.3f < 0.08 (low toon contrast).\n", dE);
     }
 
     if (check_only) {
-        printf("[CELESTIA v1.1 CHECK OK] \"%s\" | height=%.2fm | layers=%u | palette=%u | back_motion=%s\n",
+        printf("[CELESTIA v1.1 CHECK OK] \"%s\" | height=%.2fm | layers=%u | palette=%u | back_motion=%s | hair_dE=%.3f\n",
                ir.char_name, qlen_to_f32(ir.height_q), ir.layer_count, ir.palette_count,
-               has_back_motion ? "yes" : "no");
+               has_back_motion ? "yes" : "no", dE);
         free(file_buf);
         return 0;
     }
