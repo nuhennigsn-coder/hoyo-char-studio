@@ -52,9 +52,13 @@ struct Cli {
     #[arg(long)]
     preset: Option<String>,
 
-    /// Native Rust organic body sculptor preset (tall_female, medium_female, short_female, short_curvy, tall_curvy, athletic_slim)
+    /// Native Rust organic body sculptor preset (tall_female, medium_female, short_female, short_curvy, tall_curvy, athletic_slim, tall_slender)
     #[arg(long)]
     body_preset: Option<String>,
+
+    /// Native Rust organic face sculptor preset (genshin_classic, hsr_elegant, chibi_petite, cool_sharp, anime_male)
+    #[arg(long)]
+    face_preset: Option<String>,
 
     /// Run BVH skin-vs-cloth clipping QA detector and exit
     #[arg(long)]
@@ -128,6 +132,14 @@ fn load_initial_scene(
         if let Some(props) = hcs_core::BodyProportions::from_preset(bp_name) {
             for m in &mut meshes {
                 *m = hcs_core::sculpt_anime_body(m, &props);
+            }
+        }
+    }
+
+    if let Some(fp_name) = cli.face_preset.as_deref() {
+        if let Some(props) = hcs_core::FaceProportions::from_preset(fp_name) {
+            for m in &mut meshes {
+                *m = hcs_core::sculpt_anime_face(m, &props);
             }
         }
     }

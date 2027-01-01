@@ -1,4 +1,5 @@
 pub mod body;
+pub mod face;
 pub mod hair;
 pub mod manifest;
 pub mod mesh;
@@ -8,6 +9,7 @@ pub mod npr;
 pub mod rig;
 
 pub use body::{sculpt_anime_body, BodyProportions};
+pub use face::{sculpt_anime_face, FaceProportions};
 pub use hair::{BraidSpec, HairStrandSpec};
 pub use manifest::{Archetype, CharacterManifest, CharacterSlots, NprManifestConfig, SlotConfig};
 pub use mesh::{Mesh, Vertex};
