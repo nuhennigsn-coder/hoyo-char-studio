@@ -8,6 +8,8 @@ pub struct AuditSummary {
     pub unknown_chunks: u64
     pub total_vertices: u64
     pub total_triangles: u64
+    pub max_mesh_triangles: u64
+    pub budget_warnings: u64
 }
 
 pub enum AuditError {
@@ -58,6 +60,8 @@ pub fn audit_vlad_bytes(data: [u8]) -> AuditSummary fails { AuditError } {
     let unknown_chunks: u64 = 0
     let total_vertices: u64 = 0
     let total_triangles: u64 = 0
+    let max_mesh_triangles: u64 = 0
+    let budget_warnings: u64 = 0
 
     let i: u64 = 0
     while i < chunk_count {
@@ -97,14 +101,25 @@ pub fn audit_vlad_bytes(data: [u8]) -> AuditSummary fails { AuditError } {
             if icount_off + 4 + (icount * 4) > payload_end {
                 fail AuditError.BadMeshPayload(i)
             }
+            let tris = icount / 3
             total_vertices = total_vertices + vcount
-            total_triangles = total_triangles + (icount / 3)
+            total_triangles = total_triangles + tris
+            if tris > max_mesh_triangles {
+                max_mesh_triangles = tris
+            }
+            if tris > 50000 {
+                budget_warnings = budget_warnings + 1
+            }
         } else {
             unknown_chunks = unknown_chunks + 1
         }
 
         offset = payload_end
         i = i + 1
+    }
+
+    if total_triangles > 120000 {
+        budget_warnings = budget_warnings + 1
     }
 
     AuditSummary {
@@ -115,11 +130,19 @@ pub fn audit_vlad_bytes(data: [u8]) -> AuditSummary fails { AuditError } {
         unknown_chunks: unknown_chunks
         total_vertices: total_vertices
         total_triangles: total_triangles
+        max_mesh_triangles: max_mesh_triangles
+        budget_warnings: budget_warnings
     }
 }
 
 pub fn format_summary(path: str, s: AuditSummary) -> str {
-    "vlad-audit [PASS] $path\n  version: ${s.version}, chunks: ${s.chunk_count} (MFST=${s.manifest_chunks}, MESH=${s.mesh_chunks}, other=${s.unknown_chunks})\n  geometry: ${s.total_vertices} verts, ${s.total_triangles} tris\n"
+    let status = if s.budget_warnings > 0 { "WARN" } else { "PASS" }
+    let qa_note = if s.budget_warnings > 0 {
+        "  qa-budget: ${s.budget_warnings} warning(s) — max_mesh=${s.max_mesh_triangles} tris (Genshin target: <=50k/part, <=120k total)\n"
+    } else {
+        "  qa-budget: OK (max_mesh=${s.max_mesh_triangles} tris, within Genshin real-time budget)\n"
+    }
+    "vlad-audit [${status}] $path\n  version: ${s.version}, chunks: ${s.chunk_count} (MFST=${s.manifest_chunks}, MESH=${s.mesh_chunks}, other=${s.unknown_chunks})\n  geometry: ${s.total_vertices} verts, ${s.total_triangles} tris\n${qa_note}"
 }
 
 pub fn main() fails { std.sys.IoError, AuditError } {

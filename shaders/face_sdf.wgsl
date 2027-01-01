@@ -1,5 +1,6 @@
 // HoYoverse / Genshin-style Face SDF Shader
-// Mirrors the horizontal SDF threshold based on light direction relative to head forward/right.
+// Samples a 16-bit/8-bit linear Face SDF texture with horizontal UV mirroring
+// based on light direction relative to head forward/right, plus warm SSS edge & rim light.
 
 struct CameraUniform {
     view_proj: mat4x4<f32>,
@@ -19,6 +20,9 @@ struct NprUniform {
 
 @group(0) @binding(0) var<uniform> camera: CameraUniform;
 @group(0) @binding(1) var<uniform> npr: NprUniform;
+@group(0) @binding(2) var face_sdf_tex: texture_2d<f32>;
+@group(0) @binding(3) var shadow_ramp_tex: texture_2d<f32>;
+@group(0) @binding(4) var npr_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -57,23 +61,27 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let r_dot_l = dot(head_right, l_xz);
 
     // Horizontal UV mirror depending on whether light comes from left or right
-    let sdf_u = select(1.0 - in.uv.x, in.uv.x, r_dot_l >= 0.0);
-
-    // Analytical preview SDF (Phase 2 replaces/augments this with baked 16-bit Face SDF texture)
-    let cheek_curve = 0.08 * sin((in.uv.y - 0.5) * 3.14159);
-    let sdf_value = clamp(sdf_u + cheek_curve, 0.0, 1.0);
+    let sdf_uv = vec2<f32>(select(1.0 - in.uv.x, in.uv.x, r_dot_l >= 0.0), in.uv.y);
+    let sdf_value = textureSample(face_sdf_tex, npr_sampler, sdf_uv).r;
 
     let light_threshold = 1.0 - (f_dot_l * 0.5 + 0.5);
-    let softness = max(npr.params0.y, 0.008);
+    let softness = max(npr.params0.y, 0.006);
     let lit = smoothstep(light_threshold - softness, light_threshold + softness, sdf_value);
 
     // Warm nose/cheek SSS edge
-    let edge = 1.0 - smoothstep(0.0, softness * 2.2, abs(sdf_value - light_threshold));
+    let edge = 1.0 - smoothstep(0.0, softness * 2.4, abs(sdf_value - light_threshold));
 
     let base_rgb = npr.base_color.rgb * in.color.rgb;
     let shadow_rgb = base_rgb * npr.shadow_color.rgb;
     var color = mix(shadow_rgb, base_rgb, lit);
-    color = mix(color, npr.sss_color.rgb * base_rgb, edge * 0.28);
+    color = mix(color, npr.sss_color.rgb * base_rgb, edge * 0.30);
+
+    // Soft anime face rim light
+    let n = normalize(in.world_normal);
+    let v = normalize(camera.camera_pos.xyz - in.world_pos);
+    let fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), max(npr.params0.z, 1.0));
+    let rim = smoothstep(0.55, 0.78, fresnel) * lit;
+    color += npr.rim_color.rgb * rim * 0.22;
 
     return vec4<f32>(color, 1.0);
 }

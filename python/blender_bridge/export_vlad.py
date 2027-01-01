@@ -38,6 +38,7 @@ def export_from_blender(out_path: Path, archetype: str = "medium_female", scale_
         normals: list[tuple[float, float, float]] = []
         uvs: list[tuple[float, float]] = []
         indices: list[int] = []
+        vert_map: dict[tuple[int, ...], int] = {}
 
         for tri in me.loop_triangles:
             for loop_idx in tri.loops:
@@ -45,14 +46,34 @@ def export_from_blender(out_path: Path, archetype: str = "medium_female", scale_
                 co = world @ me.vertices[loop.vertex_index].co
                 no = (normal_mat @ loop.normal).normalized()
                 # Convert Blender Z-up to right-handed Y-up: (x, z, -y)
-                positions.append((float(co.x), float(co.z), float(-co.y)))
-                normals.append((float(no.x), float(no.z), float(-no.y)))
+                pos = (float(co.x), float(co.z), float(-co.y))
+                nrm = (float(no.x), float(no.z), float(-no.y))
                 if uv_layer is not None:
-                    uv = uv_layer[loop_idx].uv
-                    uvs.append((float(uv.x), float(1.0 - uv.y)))
+                    uv_raw = uv_layer[loop_idx].uv
+                    uv = (float(uv_raw.x), float(1.0 - uv_raw.y))
                 else:
-                    uvs.append((0.0, 0.0))
-                indices.append(len(positions) - 1)
+                    uv = (0.0, 0.0)
+
+                key = (
+                    round(pos[0] * 100_000),
+                    round(pos[1] * 100_000),
+                    round(pos[2] * 100_000),
+                    round(nrm[0] * 10_000),
+                    round(nrm[1] * 10_000),
+                    round(nrm[2] * 10_000),
+                    round(uv[0] * 100_000),
+                    round(uv[1] * 100_000),
+                )
+                existing = vert_map.get(key)
+                if existing is not None:
+                    indices.append(existing)
+                else:
+                    new_idx = len(positions)
+                    vert_map[key] = new_idx
+                    positions.append(pos)
+                    normals.append(nrm)
+                    uvs.append(uv)
+                    indices.append(new_idx)
 
         smooth = compute_smooth_normals(positions, normals)
         vertices = [

@@ -1,6 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use hcs_core::{Mesh, NprSettings, ShaderMode, Vertex};
+use std::path::Path;
 use wgpu::util::DeviceExt;
 
 pub const RAMP_CEL_WGSL: &str = include_str!("../../../shaders/ramp_cel.wgsl");
@@ -106,6 +107,113 @@ pub fn vertex_buffer_layout() -> wgpu::VertexBufferLayout<'static> {
     }
 }
 
+/// Loads a 16-bit binary PGM (`P5`, `maxval=65535`) produced by `blood/sdf-baker`
+/// into an RGBA8 linear texture buffer ready for `wgpu`.
+pub fn load_pgm16_as_rgba8(path: impl AsRef<Path>) -> Option<(u32, u32, Vec<u8>)> {
+    let raw = std::fs::read(path).ok()?;
+    let mut i = 0usize;
+    let mut tokens = Vec::with_capacity(4);
+    while tokens.len() < 4 && i < raw.len() {
+        while i < raw.len() && raw[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i < raw.len() && raw[i] == b'#' {
+            while i < raw.len() && raw[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        let start = i;
+        while i < raw.len() && !raw[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if start < i {
+            tokens.push(std::str::from_utf8(&raw[start..i]).ok()?.to_string());
+        }
+    }
+    if tokens.len() < 4 || tokens[0] != "P5" {
+        return None;
+    }
+    let w: u32 = tokens[1].parse().ok()?;
+    let h: u32 = tokens[2].parse().ok()?;
+    let maxval: u32 = tokens[3].parse().ok()?;
+    if maxval == 0 || i >= raw.len() {
+        return None;
+    }
+    // Single whitespace byte separates header from binary payload
+    let data = &raw[i + 1..];
+    let pixel_count = (w * h) as usize;
+    let mut rgba = Vec::with_capacity(pixel_count * 4);
+    if maxval > 255 {
+        if data.len() < pixel_count * 2 {
+            return None;
+        }
+        for p in 0..pixel_count {
+            let v16 = u16::from_be_bytes([data[p * 2], data[p * 2 + 1]]) as f32;
+            let v8 = ((v16 / maxval as f32) * 255.0).round().clamp(0.0, 255.0) as u8;
+            rgba.extend_from_slice(&[v8, v8, v8, 255]);
+        }
+    } else {
+        if data.len() < pixel_count {
+            return None;
+        }
+        for &v8 in &data[..pixel_count] {
+            rgba.extend_from_slice(&[v8, v8, v8, 255]);
+        }
+    }
+    Some((w, h, rgba))
+}
+
+/// Generates a default HoYoverse-calibrated 256×1 Shadow Ramp (cool shadow -> warm SSS -> lit).
+pub fn default_shadow_ramp_rgba8() -> (u32, u32, Vec<u8>) {
+    let w = 256u32;
+    let mut data = Vec::with_capacity((w * 4) as usize);
+    for x in 0..w {
+        let t = x as f32 / (w - 1) as f32;
+        let (r, g, b) = if t < 0.42 {
+            // Deep cool shadow
+            (0.05, 0.04, 0.08)
+        } else if t < 0.56 {
+            // Warm SSS terminator transition
+            let k = (t - 0.42) / 0.14;
+            (0.05 + k * 0.92, 0.04 + k * 0.72, 0.08 + k * 0.68)
+        } else {
+            // Lit cel plateau
+            let k = ((t - 0.56) / 0.12).min(1.0);
+            (0.97 + k * 0.03, 0.76 + k * 0.24, 0.76 + k * 0.24)
+        };
+        data.push((r * 255.0).round() as u8);
+        data.push((g * 255.0).round() as u8);
+        data.push((b * 255.0).round() as u8);
+        data.push(255);
+    }
+    (w, 1, data)
+}
+
+/// Generates a built-in procedural Genshin Face SDF (128×128 RGBA8) used when no external PGM is loaded.
+pub fn default_face_sdf_rgba8() -> (u32, u32, Vec<u8>) {
+    let size = 128u32;
+    let mut data = Vec::with_capacity((size * size * 4) as usize);
+    for y in 0..size {
+        let v = (y as f32 + 0.5) / size as f32;
+        let dy = v - 0.50;
+        let cheek = 0.09 * (1.0 - (dy * dy * 6.0).clamp(0.0, 1.0));
+        let chin = if v > 0.72 { (v - 0.72) * 0.18 } else { 0.0 };
+        let forehead = if v < 0.22 { (0.22 - v) * 0.12 } else { 0.0 };
+        for x in 0..size {
+            let u = (x as f32 + 0.5) / size as f32;
+            let nu = (u - 0.52) / 0.10;
+            let nv = (v - 0.48) / 0.14;
+            let nd2 = nu * nu + nv * nv;
+            let nose = if nd2 < 1.0 { 0.055 * (1.0 - nd2) } else { 0.0 };
+            let val = (u + cheek - nose - chin - forehead).clamp(0.0, 1.0);
+            let b = (val * 255.0).round() as u8;
+            data.extend_from_slice(&[b, b, b, 255]);
+        }
+    }
+    (size, size, data)
+}
+
 pub struct NprRenderer {
     ramp_cel_pipeline: wgpu::RenderPipeline,
     face_sdf_pipeline: wgpu::RenderPipeline,
@@ -122,9 +230,11 @@ impl NprRenderer {
 
     pub fn new(
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         color_format: wgpu::TextureFormat,
         width: u32,
         height: u32,
+        face_sdf_pgm: Option<&Path>,
     ) -> Self {
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("camera_uniform"),
@@ -135,6 +245,24 @@ impl NprRenderer {
             label: Some("npr_uniform"),
             contents: bytemuck::bytes_of(&NprUniform::from(&NprSettings::default())),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+
+        let (sdf_w, sdf_h, sdf_rgba) = face_sdf_pgm
+            .and_then(load_pgm16_as_rgba8)
+            .unwrap_or_else(default_face_sdf_rgba8);
+        let face_sdf_view = upload_rgba8_texture(device, queue, "face_sdf_tex", sdf_w, sdf_h, &sdf_rgba);
+
+        let (ramp_w, ramp_h, ramp_rgba) = default_shadow_ramp_rgba8();
+        let shadow_ramp_view =
+            upload_rgba8_texture(device, queue, "shadow_ramp_tex", ramp_w, ramp_h, &ramp_rgba);
+
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("npr_sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         });
 
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -160,6 +288,32 @@ impl NprRenderer {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        multisampled: false,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
 
@@ -174,6 +328,18 @@ impl NprRenderer {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: npr_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&face_sdf_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&shadow_ramp_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
                 },
             ],
         });
@@ -253,12 +419,6 @@ impl NprRenderer {
         meshes: &[GpuMesh],
         settings: &NprSettings,
     ) {
-        let main_pipeline = match settings.mode {
-            ShaderMode::RampCel => &self.ramp_cel_pipeline,
-            ShaderMode::FaceSdf => &self.face_sdf_pipeline,
-            ShaderMode::HairAngelRing => &self.hair_angel_ring_pipeline,
-        };
-
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("npr_main_pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -288,8 +448,14 @@ impl NprRenderer {
 
         pass.set_bind_group(0, &self.bind_group, &[]);
 
-        pass.set_pipeline(main_pipeline);
         for mesh in meshes {
+            let resolved = settings.mode.resolve_for_mesh(&mesh.name);
+            let pipeline = match resolved {
+                ShaderMode::FaceSdf => &self.face_sdf_pipeline,
+                ShaderMode::HairAngelRing => &self.hair_angel_ring_pipeline,
+                ShaderMode::RampCel | ShaderMode::Auto => &self.ramp_cel_pipeline,
+            };
+            pass.set_pipeline(pipeline);
             pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
             pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..mesh.index_count, 0, 0..1);
@@ -304,6 +470,47 @@ impl NprRenderer {
             }
         }
     }
+}
+
+fn upload_rgba8_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> wgpu::TextureView {
+    let size = wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::ImageCopyTexture {
+            texture: &tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        rgba,
+        wgpu::ImageDataLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * width),
+            rows_per_image: Some(height),
+        },
+        size,
+    );
+    tex.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
 fn create_pipeline(
@@ -394,5 +601,13 @@ mod tests {
         assert!(FACE_SDF_WGSL.contains("fn fs_main"));
         assert!(INVERTED_HULL_WGSL.contains("fn fs_main"));
         assert!(HAIR_ANGEL_RING_WGSL.contains("fn fs_main"));
+    }
+
+    #[test]
+    fn default_ramp_and_sdf_textures_have_valid_sizes() {
+        let (rw, rh, rdata) = default_shadow_ramp_rgba8();
+        assert_eq!(rdata.len(), (rw * rh * 4) as usize);
+        let (sw, sh, sdata) = default_face_sdf_rgba8();
+        assert_eq!(sdata.len(), (sw * sh * 4) as usize);
     }
 }

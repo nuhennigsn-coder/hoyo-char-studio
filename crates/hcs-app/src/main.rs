@@ -32,6 +32,10 @@ struct Cli {
     #[arg(long)]
     export_vlad: Option<PathBuf>,
 
+    /// Optional 16-bit PGM Face SDF map baked by blood/sdf-baker
+    #[arg(long)]
+    face_sdf: Option<PathBuf>,
+
     /// Headless inspection mode: load mesh, print stats, and exit
     #[arg(long)]
     inspect: bool,
@@ -71,6 +75,7 @@ struct GpuState {
 
 struct StudioApp {
     initial_meshes: Vec<Mesh>,
+    face_sdf_pgm: Option<PathBuf>,
     camera: OrbitCamera,
     settings: NprSettings,
     dragging: bool,
@@ -79,7 +84,7 @@ struct StudioApp {
 }
 
 impl StudioApp {
-    fn new(initial_meshes: Vec<Mesh>) -> Self {
+    fn new(initial_meshes: Vec<Mesh>, face_sdf_pgm: Option<PathBuf>) -> Self {
         let mut camera = OrbitCamera::default();
         if let Some(first) = initial_meshes.first() {
             let (min, max) = first.bounds();
@@ -90,6 +95,7 @@ impl StudioApp {
         }
         Self {
             initial_meshes,
+            face_sdf_pgm,
             camera,
             settings: NprSettings::default(),
             dragging: false,
@@ -139,7 +145,14 @@ impl StudioApp {
         };
         surface.configure(&device, &config);
 
-        let renderer = NprRenderer::new(&device, format, config.width, config.height);
+        let renderer = NprRenderer::new(
+            &device,
+            &queue,
+            format,
+            config.width,
+            config.height,
+            self.face_sdf_pgm.as_deref(),
+        );
         let meshes = self
             .initial_meshes
             .iter()
@@ -211,6 +224,7 @@ impl StudioApp {
 
                     ui.label("Shader Mode");
                     for mode in [
+                        ShaderMode::Auto,
                         ShaderMode::RampCel,
                         ShaderMode::FaceSdf,
                         ShaderMode::HairAngelRing,
@@ -461,7 +475,7 @@ fn main() -> Result<()> {
     }
 
     let event_loop = EventLoop::new()?;
-    let mut app = StudioApp::new(meshes);
+    let mut app = StudioApp::new(meshes, cli.face_sdf);
     event_loop.run_app(&mut app)?;
     Ok(())
 }

@@ -2,6 +2,7 @@ use glam::Vec3;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ShaderMode {
+    Auto,
     RampCel,
     FaceSdf,
     HairAngelRing,
@@ -10,9 +11,25 @@ pub enum ShaderMode {
 impl ShaderMode {
     pub fn label(self) -> &'static str {
         match self {
+            ShaderMode::Auto => "Auto (Per-Part Genshin)",
             ShaderMode::RampCel => "Ramp Cel (Body/Cloth)",
             ShaderMode::FaceSdf => "Face SDF (Head)",
             ShaderMode::HairAngelRing => "Hair Angel Ring",
+        }
+    }
+
+    /// Classifies a mesh name into the appropriate Genshin NPR shader when in `Auto` mode.
+    pub fn resolve_for_mesh(self, mesh_name: &str) -> Self {
+        if self != ShaderMode::Auto {
+            return self;
+        }
+        let lower = mesh_name.to_ascii_lowercase();
+        if lower.contains("face") || lower.contains("head") {
+            ShaderMode::FaceSdf
+        } else if lower.contains("hair") || lower.contains("bang") || lower.contains("ponytail") {
+            ShaderMode::HairAngelRing
+        } else {
+            ShaderMode::RampCel
         }
     }
 }
@@ -41,7 +58,7 @@ pub struct NprSettings {
 impl Default for NprSettings {
     fn default() -> Self {
         Self {
-            mode: ShaderMode::RampCel,
+            mode: ShaderMode::Auto,
             light_azimuth_deg: 35.0,
             light_elevation_deg: 25.0,
             base_color: [0.98, 0.89, 0.84, 1.0],
