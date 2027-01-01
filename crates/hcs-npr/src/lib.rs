@@ -722,6 +722,13 @@ impl NprRenderer {
     }
 }
 
+/// Downsamples a supersampled PNG on disk to `(target_w, target_h)` using Lanczos3 for crisp 2x SSAA.
+pub fn downsample_png_lanczos(path: &Path, target_w: u32, target_h: u32) -> Result<(), String> {
+    let img = image::open(path).map_err(|e| e.to_string())?;
+    let resized = img.resize_exact(target_w, target_h, image::imageops::FilterType::Lanczos3);
+    resized.save(path).map_err(|e| e.to_string())
+}
+
 fn create_through_hair_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,

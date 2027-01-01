@@ -968,12 +968,14 @@ fn main() -> Result<()> {
                     .and_then(|t| hcs_npr::decode_png_rgba8(&t.data))
             });
 
+        let ss_w = cli.width.max(1) * 2;
+        let ss_h = cli.height.max(1) * 2;
         let renderer = NprRenderer::new(
             &device,
             &queue,
             color_format,
-            cli.width,
-            cli.height,
+            ss_w,
+            ss_h,
             face_sdf_rgba,
         );
 
@@ -1019,15 +1021,17 @@ fn main() -> Result<()> {
                 .render_offscreen_png(
                     &device,
                     &queue,
-                    cli.width,
-                    cli.height,
+                    ss_w,
+                    ss_h,
                     color_format,
                     &gpu_meshes,
                     &settings,
                     &out_png,
                 )
                 .map_err(|e| anyhow::anyhow!(e))?;
-            println!("Rendered {}", out_png.display());
+            hcs_npr::downsample_png_lanczos(&out_png, cli.width.max(1), cli.height.max(1))
+                .map_err(|e| anyhow::anyhow!(e))?;
+            println!("Rendered (2x SSAA) {}", out_png.display());
         }
         return Ok(());
     }
