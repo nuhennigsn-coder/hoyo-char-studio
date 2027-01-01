@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nuhennigsn-coder/hoyo-char-studio/schemas/character_manifest.schema.json",
+  "title": "HoYo Character Studio Manifest",
+  "description": "Contrato unificado de personaje estilo Genshin Impact / HoYoverse compartido por Rust, Blood y Python.",
+  "type": "object",
+  "required": ["schema_version", "name", "archetype", "scale_meters", "slots"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "0.1.0" },
+    "name": { "type": "string" },
+    "archetype": {
+      "type": "string",
+      "enum": ["tall_female", "medium_female", "short_female", "tall_male", "medium_male", "custom"]
+    },
+    "scale_meters": { "type": "number", "minimum": 0.5, "maximum": 3.0, "default": 1.68 },
+    "slots": {
+      "type": "object",
+      "properties": {
+        "face": { "$ref": "#/$defs/slot" },
+        "body": { "$ref": "#/$defs/slot" },
+        "hair": { "$ref": "#/$defs/slot" },
+        "outfit": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/slot" }
+        },
+        "accessories": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/slot" }
+        }
+      }
+    },
+    "npr": {
+      "type": "object",
+      "properties": {
+        "face_sdf_map": { "type": "string" },
+        "shadow_ramp_map": { "type": "string" },
+        "outline_width": { "type": "number", "minimum": 0.0, "maximum": 0.02, "default": 0.002 },
+        "outline_color": {
+          "type": "array",
+          "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "angel_ring_intensity": { "type": "number", "minimum": 0.0, "maximum": 2.0, "default": 0.65 },
+        "through_hair_stencil": { "type": "boolean", "default": true }
+      }
+    },
+    "qa": {
+      "type": "object",
+      "properties": {
+        "last_status": { "type": "string", "enum": ["pending", "pass", "warn", "fail"] },
+        "report_path": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "slot": {
+      "type": "object",
+      "required": ["mesh"],
+      "properties": {
+        "mesh": { "type": "string" },
+        "material_id": { "type": "string" },
+        "fabric_dna_bundle": { "type": "string" },
+        "culling_mask": { "type": "string" }
+      }
+    }
+  }
+}

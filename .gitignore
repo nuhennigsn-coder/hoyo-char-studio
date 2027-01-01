@@ -1,0 +1,27 @@
+# Rust
+target/
+**/*.rs.bk
+
+# Blood
+.blood/
+blood-cache/
+*.blood.out
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# 3D heavy assets / temp renders (track small fixtures only)
+renders/
+tmp/
+*.blend1
+*.blend2
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
