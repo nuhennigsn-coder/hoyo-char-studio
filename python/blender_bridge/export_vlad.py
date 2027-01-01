@@ -14,10 +14,84 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vlad_codec import VladDocument, VladMesh, compute_smooth_normals, read_vlad, write_vlad
+from vlad_codec import (
+    VladDocument,
+    VladMesh,
+    VladTexture,
+    compute_smooth_normals,
+    read_vlad,
+    write_vlad,
+)
 
 
-def export_from_blender(out_path: Path, archetype: str = "medium_female", scale_meters: float = 1.68) -> None:
+def _infer_role(name: str) -> tuple[str, int]:
+    low = name.lower()
+    if "sdf" in low:
+        return ("face_sdf", 2)
+    if "ramp" in low:
+        return ("ramp", 0)
+    if "outline" in low or "line" in low:
+        return ("outline_mask", 1)
+    if "ao" in low or "occl" in low:
+        return ("ao", 1)
+    if "norm" in low or "nrm" in low:
+        return ("normal", 1)
+    if "mask" in low or "pattern" in low:
+        return ("pattern_mask", 1)
+    return ("albedo", 0)
+
+
+def _extract_blender_textures() -> list[VladTexture]:
+    import tempfile
+    import bpy  # type: ignore
+
+    textures: list[VladTexture] = []
+    with tempfile.TemporaryDirectory(prefix="hcs_tex_") as tmpdir:
+        for img in bpy.data.images:
+            if img.size[0] == 0 or img.size[1] == 0:
+                continue
+            if img.name in {"Render Result", "Viewer Node"}:
+                continue
+            role, color_space = _infer_role(img.name)
+            data: bytes | None = None
+            mime = "image/png"
+            if img.packed_file is not None and img.packed_file.data:
+                raw = bytes(img.packed_file.data)
+                if raw.startswith(b"\x89PNG"):
+                    data = raw
+            if data is None:
+                safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in img.name)
+                tmp_png = Path(tmpdir) / f"{safe}.png"
+                old_fmt = img.file_format
+                try:
+                    img.file_format = "PNG"
+                    img.save_render(str(tmp_png))
+                    data = tmp_png.read_bytes()
+                except Exception:
+                    continue
+                finally:
+                    img.file_format = old_fmt
+            if data:
+                textures.append(
+                    VladTexture(
+                        name=img.name,
+                        role=role,
+                        mime=mime,
+                        color_space=color_space,
+                        width=int(img.size[0]),
+                        height=int(img.size[1]),
+                        data=data,
+                    )
+                )
+    return textures
+
+
+def export_from_blender(
+    out_path: Path,
+    archetype: str = "medium_female",
+    scale_meters: float = 1.68,
+    include_textures: bool = True,
+) -> None:
     import bpy  # type: ignore
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -83,6 +157,8 @@ def export_from_blender(out_path: Path, archetype: str = "medium_female", scale_
         vlad_meshes.append(VladMesh(name=obj.name, vertices=vertices, indices=indices))
         eval_obj.to_mesh_clear()
 
+    vlad_textures = _extract_blender_textures() if include_textures else []
+
     manifest = {
         "schema_version": "0.1.0",
         "name": out_path.stem,
@@ -96,8 +172,14 @@ def export_from_blender(out_path: Path, archetype: str = "medium_female", scale_
             "through_hair_stencil": True,
         },
     }
-    write_vlad(out_path, VladDocument(manifest=manifest, meshes=vlad_meshes))
-    print(f"[blender_bridge] Exported {len(vlad_meshes)} mesh(es) -> {out_path}")
+    write_vlad(
+        out_path,
+        VladDocument(manifest=manifest, meshes=vlad_meshes, textures=vlad_textures),
+    )
+    print(
+        f"[blender_bridge] Exported {len(vlad_meshes)} mesh(es), "
+        f"{len(vlad_textures)} texture(s) -> {out_path}"
+    )
 
 
 def main() -> None:

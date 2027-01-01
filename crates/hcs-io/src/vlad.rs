@@ -9,6 +9,7 @@ pub const VLAD_VERSION: u16 = 1;
 
 pub const TAG_MFST: &[u8; 4] = b"MFST";
 pub const TAG_MESH: &[u8; 4] = b"MESH";
+pub const TAG_TXTR: &[u8; 4] = b"TXTR";
 
 #[derive(Debug, Error)]
 pub enum VladError {
@@ -26,10 +27,23 @@ pub enum VladError {
     Corrupted(String),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VladTexture {
+    pub name: String,
+    pub role: String,
+    pub mime: String,
+    /// 0 = sRGB, 1 = Linear8, 2 = Linear16
+    pub color_space: u8,
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct VladDocument {
     pub manifest: Option<CharacterManifest>,
     pub meshes: Vec<Mesh>,
+    pub textures: Vec<VladTexture>,
 }
 
 /// Writes a `.vlad` v1 binary character container to disk.
@@ -37,7 +51,9 @@ pub fn write_vlad(path: impl AsRef<Path>, doc: &VladDocument) -> Result<(), Vlad
     let file = File::create(path)?;
     let mut w = BufWriter::new(file);
 
-    let chunk_count = (if doc.manifest.is_some() { 1u32 } else { 0u32 }) + doc.meshes.len() as u32;
+    let chunk_count = (if doc.manifest.is_some() { 1u32 } else { 0u32 })
+        + doc.meshes.len() as u32
+        + doc.textures.len() as u32;
 
     // 16-byte header
     w.write_all(VLAD_MAGIC)?;
@@ -54,6 +70,11 @@ pub fn write_vlad(path: impl AsRef<Path>, doc: &VladDocument) -> Result<(), Vlad
     for mesh in &doc.meshes {
         let payload = encode_mesh_chunk(mesh);
         write_chunk(&mut w, TAG_MESH, &payload)?;
+    }
+
+    for tex in &doc.textures {
+        let payload = encode_texture_chunk(tex);
+        write_chunk(&mut w, TAG_TXTR, &payload)?;
     }
 
     w.flush()?;
@@ -83,6 +104,7 @@ pub fn read_vlad(path: impl AsRef<Path>) -> Result<VladDocument, VladError> {
 
     let mut manifest = None;
     let mut meshes = Vec::new();
+    let mut textures = Vec::new();
 
     for _ in 0..chunk_count {
         let mut tag = [0u8; 4];
@@ -99,13 +121,63 @@ pub fn read_vlad(path: impl AsRef<Path>) -> Result<VladDocument, VladError> {
             TAG_MESH => {
                 meshes.push(decode_mesh_chunk(&payload)?);
             }
+            TAG_TXTR => {
+                textures.push(decode_texture_chunk(&payload)?);
+            }
             _ => {
-                // Forward-compatible: skip unknown chunks (MRPH, TXTR, RIGP, QAMT, etc.)
+                // Forward-compatible: skip unknown chunks (MRPH, RIGP, QAMT, etc.)
             }
         }
     }
 
-    Ok(VladDocument { manifest, meshes })
+    Ok(VladDocument {
+        manifest,
+        meshes,
+        textures,
+    })
+}
+
+fn encode_texture_chunk(tex: &VladTexture) -> Vec<u8> {
+    let name_b = tex.name.as_bytes();
+    let role_b = tex.role.as_bytes();
+    let mime_b = tex.mime.as_bytes();
+    let mut buf = Vec::with_capacity(25 + name_b.len() + role_b.len() + mime_b.len() + tex.data.len());
+    buf.extend_from_slice(&(name_b.len() as u32).to_le_bytes());
+    buf.extend_from_slice(name_b);
+    buf.extend_from_slice(&(role_b.len() as u32).to_le_bytes());
+    buf.extend_from_slice(role_b);
+    buf.extend_from_slice(&(mime_b.len() as u32).to_le_bytes());
+    buf.extend_from_slice(mime_b);
+    buf.push(tex.color_space);
+    buf.extend_from_slice(&tex.width.to_le_bytes());
+    buf.extend_from_slice(&tex.height.to_le_bytes());
+    buf.extend_from_slice(&(tex.data.len() as u32).to_le_bytes());
+    buf.extend_from_slice(&tex.data);
+    buf
+}
+
+fn decode_texture_chunk(payload: &[u8]) -> Result<VladTexture, VladError> {
+    let mut cursor = payload;
+    let name_len = take_u32(&mut cursor)? as usize;
+    let name = String::from_utf8(take_bytes(&mut cursor, name_len)?.to_vec())?;
+    let role_len = take_u32(&mut cursor)? as usize;
+    let role = String::from_utf8(take_bytes(&mut cursor, role_len)?.to_vec())?;
+    let mime_len = take_u32(&mut cursor)? as usize;
+    let mime = String::from_utf8(take_bytes(&mut cursor, mime_len)?.to_vec())?;
+    let color_space = take_bytes(&mut cursor, 1)?[0];
+    let width = take_u32(&mut cursor)?;
+    let height = take_u32(&mut cursor)?;
+    let data_len = take_u32(&mut cursor)? as usize;
+    let data = take_bytes(&mut cursor, data_len)?.to_vec();
+    Ok(VladTexture {
+        name,
+        role,
+        mime,
+        color_space,
+        width,
+        height,
+        data,
+    })
 }
 
 fn write_chunk(w: &mut impl Write, tag: &[u8; 4], payload: &[u8]) -> Result<(), VladError> {
@@ -212,9 +284,20 @@ mod tests {
             npr: NprManifestConfig::default(),
         };
 
+        let tex = VladTexture {
+            name: "Head_face_sdf".into(),
+            role: "face_sdf".into(),
+            mime: "image/x-portable-graymap".into(),
+            color_space: 2,
+            width: 16,
+            height: 16,
+            data: vec![0x50, 0x35, 0x0A],
+        };
+
         let doc = VladDocument {
             manifest: Some(manifest),
             meshes: vec![sphere.clone()],
+            textures: vec![tex.clone()],
         };
 
         let tmp = std::env::temp_dir().join("hcs_test_roundtrip.vlad");
@@ -224,6 +307,8 @@ mod tests {
 
         assert_eq!(loaded.manifest.as_ref().unwrap().name, "Genshin_Test");
         assert_eq!(loaded.meshes.len(), 1);
+        assert_eq!(loaded.textures.len(), 1);
+        assert_eq!(loaded.textures[0], tex);
         assert_eq!(loaded.meshes[0].vertices.len(), sphere.vertices.len());
         assert_eq!(loaded.meshes[0].indices.len(), sphere.indices.len());
         assert_eq!(

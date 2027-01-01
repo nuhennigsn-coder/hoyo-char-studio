@@ -17,6 +17,7 @@ VLAD_MAGIC = b"VLAD"
 VLAD_VERSION = 1
 TAG_MFST = b"MFST"
 TAG_MESH = b"MESH"
+TAG_TXTR = b"TXTR"
 
 # 15 f32s = 60 bytes per vertex: pos(3), normal(3), smooth_normal(3), uv(2), color(4)
 VERTEX_STRUCT = struct.Struct("<3f3f3f2f4f")
@@ -31,9 +32,21 @@ class VladMesh:
 
 
 @dataclass
+class VladTexture:
+    name: str
+    role: str
+    mime: str
+    color_space: int  # 0 = sRGB, 1 = Linear8, 2 = Linear16
+    width: int
+    height: int
+    data: bytes
+
+
+@dataclass
 class VladDocument:
     manifest: dict[str, Any] | None = None
     meshes: list[VladMesh] = field(default_factory=list)
+    textures: list[VladTexture] = field(default_factory=list)
 
 
 def compute_smooth_normals(
@@ -100,12 +113,60 @@ def _decode_mesh_chunk(payload: bytes) -> VladMesh:
     return VladMesh(name=name, vertices=vertices, indices=indices)
 
 
+def _encode_texture_chunk(tex: VladTexture) -> bytes:
+    name_b = tex.name.encode("utf-8")
+    role_b = tex.role.encode("utf-8")
+    mime_b = tex.mime.encode("utf-8")
+    return b"".join(
+        [
+            struct.pack("<I", len(name_b)),
+            name_b,
+            struct.pack("<I", len(role_b)),
+            role_b,
+            struct.pack("<I", len(mime_b)),
+            mime_b,
+            struct.pack("<BIII", tex.color_space, tex.width, tex.height, len(tex.data)),
+            tex.data,
+        ]
+    )
+
+
+def _decode_texture_chunk(payload: bytes) -> VladTexture:
+    off = 0
+    (nlen,) = struct.unpack_from("<I", payload, off)
+    off += 4
+    name = payload[off : off + nlen].decode("utf-8")
+    off += nlen
+    (rlen,) = struct.unpack_from("<I", payload, off)
+    off += 4
+    role = payload[off : off + rlen].decode("utf-8")
+    off += rlen
+    (mlen,) = struct.unpack_from("<I", payload, off)
+    off += 4
+    mime = payload[off : off + mlen].decode("utf-8")
+    off += mlen
+    color_space, width, height, dlen = struct.unpack_from("<BIII", payload, off)
+    off += 13
+    data = payload[off : off + dlen]
+    return VladTexture(
+        name=name,
+        role=role,
+        mime=mime,
+        color_space=color_space,
+        width=width,
+        height=height,
+        data=data,
+    )
+
+
 def write_vlad(path: str | Path, doc: VladDocument) -> None:
     chunks: list[tuple[bytes, bytes]] = []
     if doc.manifest is not None:
         chunks.append((TAG_MFST, json.dumps(doc.manifest).encode("utf-8")))
     for mesh in doc.meshes:
         chunks.append((TAG_MESH, _encode_mesh_chunk(mesh)))
+    for tex in doc.textures:
+        chunks.append((TAG_TXTR, _encode_texture_chunk(tex)))
 
     with open(path, "wb") as f:
         f.write(struct.pack("<4sHHII", VLAD_MAGIC, VLAD_VERSION, 0, len(chunks), 0))
@@ -131,4 +192,6 @@ def read_vlad(path: str | Path) -> VladDocument:
                 doc.manifest = json.loads(payload.decode("utf-8"))
             elif tag == TAG_MESH:
                 doc.meshes.append(_decode_mesh_chunk(payload))
+            elif tag == TAG_TXTR:
+                doc.textures.append(_decode_texture_chunk(payload))
         return doc

@@ -446,6 +446,7 @@ fn main() -> Result<()> {
         let doc = hcs_io::VladDocument {
             manifest: Some(manifest),
             meshes,
+            textures: Vec::new(),
         };
         hcs_io::write_vlad(out_path, &doc)?;
         println!(
