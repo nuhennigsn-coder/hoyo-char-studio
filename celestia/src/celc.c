@@ -1382,32 +1382,116 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
-    // 6. Stylized 3D Anime Eyes (Sclera + Colored Iris)
+    // 6. Desafío 06: Full 3D Anime Face (Sclera, Concave Iris, Pupil, Highlight, 3D Eyelashes, Eyebrows, Mouth)
     {
-        CelSubMesh* scl = begin_submesh(mesh, "Face_EyeSclera", 0xFFFFFFu, 0.15f, 0.0f);
-        CelSubMesh* irs = begin_submesh(mesh, "Face_EyeIris", ir->iris_color_hex, 0.10f, 0.05f);
-        const uint32_t segs = 12;
+        CelSubMesh* scl  = begin_submesh(mesh, "Face_EyeSclera",    0xFFFFFFu, 0.15f, 0.0f);
+        CelSubMesh* irs  = begin_submesh(mesh, "Face_EyeIris",      ir->iris_color_hex, 0.10f, 0.05f);
+        CelSubMesh* pup  = begin_submesh(mesh, "Face_EyePupil",     0x141622u, 0.08f, 0.0f);
+        CelSubMesh* hlt  = begin_submesh(mesh, "Face_EyeHighlight", 0xFFFFFFu, 0.05f, 0.0f);
+        CelSubMesh* lash = begin_submesh(mesh, "Face_Eyelashes",    0x1C1820u, 0.35f, 0.0f);
+        CelSubMesh* brow = begin_submesh(mesh, "Face_Eyebrows",     ir->hair_shadow_hex, 0.45f, 0.0f);
+        CelSubMesh* mth  = begin_submesh(mesh, "Face_Mouth",        0xD97878u, 0.40f, 0.0f);
+
+        const uint32_t segs = 14;
         for (int side = -1; side <= 1; side += 2) {
             Vec3 ep, en;
             eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0018f, &ep, &en);
-            float ew = H * 0.0135f, eh = H * (ir->eyes_sharp ? 0.0105f : 0.013f);
+            float ew = H * 0.0138f, eh = H * (ir->eyes_sharp ? 0.0108f : 0.0132f);
+            float slant = ir->eyes_sharp ? ((float)side * 0.0022f * H) : 0.0f;
+
+            // Sclera
             uint32_t sc = push_vert(mesh, scl, ep, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= segs; i++) {
                 float a = (float)i / (float)segs * 2.0f * (float)M_PI;
-                Vec3 p = v3_add(ep, v3(ew * cosf(a), eh * sinf(a), -H * 0.001f * cosf(a) * cosf(a)));
+                Vec3 p = v3_add(ep, v3(ew * cosf(a), eh * sinf(a) + slant * cosf(a), -H * 0.0012f * cosf(a) * cosf(a)));
                 push_vert(mesh, scl, p, en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
             }
             for (uint32_t i = 0; i < segs; i++) push_tri(mesh, scl, sc, sc + 1 + i, sc + 2 + i);
 
-            Vec3 ip = v3_add(ep, v3_scale(en, H * 0.0009f));
+            // Concave Iris (center slightly recessed inward for authentic anime profile)
+            Vec3 ip_c = v3_add(ep, v3_scale(en, H * 0.0005f));
+            Vec3 ip_r = v3_add(ep, v3_scale(en, H * 0.0011f));
             float iw = ew * 0.62f, ih = eh * 0.78f;
-            uint32_t ic = push_vert(mesh, irs, ip, en, 0.5f, 0.5f);
+            uint32_t ic = push_vert(mesh, irs, ip_c, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= segs; i++) {
                 float a = (float)i / (float)segs * 2.0f * (float)M_PI;
-                Vec3 p = v3_add(ip, v3(iw * cosf(a), ih * sinf(a), 0.0f));
+                Vec3 p = v3_add(ip_r, v3(iw * cosf(a), ih * sinf(a), 0.0f));
                 push_vert(mesh, irs, p, en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
             }
             for (uint32_t i = 0; i < segs; i++) push_tri(mesh, irs, ic, ic + 1 + i, ic + 2 + i);
+
+            // Dark Pupil
+            Vec3 pp = v3_add(ep, v3_scale(en, H * 0.0013f));
+            float pw = iw * 0.42f, ph = ih * 0.46f;
+            uint32_t pc = push_vert(mesh, pup, pp, en, 0.5f, 0.5f);
+            for (uint32_t i = 0; i <= 10; i++) {
+                float a = (float)i / 10.0f * 2.0f * (float)M_PI;
+                push_vert(mesh, pup, v3_add(pp, v3(pw * cosf(a), ph * sinf(a), 0.0f)), en, 0.5f, 0.5f);
+            }
+            for (uint32_t i = 0; i < 10; i++) push_tri(mesh, pup, pc, pc + 1 + i, pc + 2 + i);
+
+            // White Specular Catchlight (upper-left of each iris)
+            Vec3 hp = v3_add(pp, v3(-iw * 0.35f, ih * 0.38f, H * 0.0005f));
+            float hr = iw * 0.24f;
+            uint32_t hc = push_vert(mesh, hlt, hp, en, 0.5f, 0.5f);
+            for (uint32_t i = 0; i <= 8; i++) {
+                float a = (float)i / 8.0f * 2.0f * (float)M_PI;
+                push_vert(mesh, hlt, v3_add(hp, v3(hr * cosf(a), hr * sinf(a), 0.0f)), en, 0.5f, 0.5f);
+            }
+            for (uint32_t i = 0; i < 8; i++) push_tri(mesh, hlt, hc, hc + 1 + i, hc + 2 + i);
+
+            // 3D Thick Upper Eyelash Ribbon
+            uint32_t lb = lash->vert_count;
+            for (uint32_t i = 0; i <= 8; i++) {
+                float t = (float)i / 8.0f; // 0=inner, 1=outer wing
+                float a = (float)M_PI * (0.12f + 0.76f * t);
+                float lx = (float)side * (ew * 1.12f) * (-cosf(a));
+                float ly = eh * 0.96f * sinf(a) + slant * (-cosf(a));
+                float thick = H * (0.0022f + 0.0020f * t);
+                Vec3 p0 = v3_add(ep, v3(lx, ly, H * 0.0018f));
+                Vec3 p1 = v3_add(ep, v3(lx, ly + thick, H * 0.0022f));
+                push_vert(mesh, lash, p0, en, t, 0.0f);
+                push_vert(mesh, lash, p1, en, t, 1.0f);
+            }
+            for (uint32_t i = 0; i < 8; i++) {
+                uint32_t a = lb + i * 2;
+                push_quad(mesh, lash, a, a + 1, a + 3, a + 2);
+            }
+
+            // Floating Anime Eyebrow Ribbon
+            Vec3 bp, bn;
+            eval_anime_head(H, 0.5f + (float)side * 0.056f, 0.56f, H * 0.0032f, &bp, &bn);
+            uint32_t bb = brow->vert_count;
+            for (uint32_t i = 0; i <= 6; i++) {
+                float t = (float)i / 6.0f;
+                float bx = (float)side * ((t - 0.5f) * ew * 2.1f);
+                float by = H * 0.003f * sinf(t * (float)M_PI) + slant * (t - 0.5f);
+                float bt = H * (0.0020f * (1.0f - 0.35f * t));
+                push_vert(mesh, brow, v3_add(bp, v3(bx, by, 0.0f)), bn, t, 0.0f);
+                push_vert(mesh, brow, v3_add(bp, v3(bx, by + bt, 0.0f)), bn, t, 1.0f);
+            }
+            for (uint32_t i = 0; i < 6; i++) {
+                uint32_t a = bb + i * 2;
+                push_quad(mesh, brow, a, a + 1, a + 3, a + 2);
+            }
+        }
+
+        // Stylized Anime Mouth (soft gentle smile curve)
+        Vec3 mp, mn;
+        eval_anime_head(H, 0.5f, 0.28f, H * 0.0020f, &mp, &mn);
+        uint32_t mb = mth->vert_count;
+        for (uint32_t i = 0; i <= 8; i++) {
+            float t = (float)i / 8.0f;
+            float u_m = (t - 0.5f) * 2.0f;
+            float mx = u_m * H * 0.0115f;
+            float my = H * 0.0018f * u_m * u_m;
+            float mt = H * (0.0018f * (1.0f - 0.4f * fabsf(u_m)));
+            push_vert(mesh, mth, v3_add(mp, v3(mx, my - mt, 0.0f)), mn, t, 0.0f);
+            push_vert(mesh, mth, v3_add(mp, v3(mx, my + mt, 0.0f)), mn, t, 1.0f);
+        }
+        for (uint32_t i = 0; i < 8; i++) {
+            uint32_t a = mb + i * 2;
+            push_quad(mesh, mth, a, a + 1, a + 3, a + 2);
         }
     }
 
