@@ -1,0 +1,94 @@
+character "AAA_Dendro_Alchemist_v12" {
+    archetype: medium_female {
+        height: 1.64m
+        bust_scale: 0.72
+        leg_ratio: 0.55
+    }
+
+    palette {
+        primary: #E86A24
+        secondary: #2E6F40
+        gold: #F4C465
+        ivory: #FAF3E8
+        lining_plum: #2A1832
+        hair_ginger: #C84B28
+    }
+
+    face {
+        profile_canon: ricketts_anime_standard
+        blush_zones: [cheeks, nose_tip, shoulders, knees] (intensity: 0.35, tint: #FF7B6B)
+
+        eyes {
+            shape: sharp_upturned
+            slant: 6deg
+            iris_dome_depth: 1.8mm
+            iris_gradient: (top: #1E4D3B, bottom: #6FFFB0)
+            pupil: diamond(scale: 0.42, color: #0F1F18)
+            highlights: dual_anime_catchlight(primary_size: 1.6mm, secondary_size: 0.7mm)
+            eyelashes: sculpted_3d(clumps: 4, outer_flare: 3.2mm, color: #2A1612)
+            upper_lid_crease: carved_line(offset: 2.4mm)
+        }
+
+        mouth {
+            cavity: full_3d_oral_box
+            fang: subtle_left_canine
+            lip_gloss_dot: 0.45
+        }
+    }
+
+    hair {
+        shader: cel_hair(color: palette.hair_ginger, shadow_tint: #7A2218)
+        base_cap { volume: 0.38 }
+        fringe "main" { strands: 7 length: eyebrow_level curve: inward_soft }
+        side_locks { length: collarbone taper: sharp_point }
+        ahoge { height: 6cm curl: 25deg }
+        braid "alchemist_braid" {
+            origin: head.occipital
+            type: single_thick
+            length: natural_waist
+            accessory_at(0.1): ribbon_bow(color: palette.secondary, scale: 0.5)
+        }
+    }
+
+    outfit {
+        layer 1 "ivory_bodice" {
+            type: wrap_bodice(top: sweetheart, bottom: natural_waist)
+            material: silk(color: palette.ivory, outline: #5C4033)
+            trim(edges.top): gold_piping(color: palette.gold, width: 7mm)
+        }
+        layer 2 "emerald_vest" {
+            type: structured_vest(cut: cropped_asymmetric)
+            material: leather_matte(color: palette.secondary)
+            cutout(chest.sternum): diamond(size: 5cm)
+            trim(edges.top): gold_piping(color: palette.gold, width: 5mm)
+        }
+        layer 3 "alchemist_coat_tails" {
+            attach_to: waist.back
+            type: split_swallowtail(count: 2, length: knee_level, flare: 0.70)
+            material: silk(color: palette.primary, lining_color: palette.lining_plum)
+            contact_shadow_on_lower: 6mm
+            ornament_at(waist.back): rigid_metal_brooch(shape: rhombus_vision, gem_color: #4DFF91)
+            physics: bone_chain(segments: 4, stiffness: 0.30)
+        }
+        sleeves {
+            symmetry: mirrored
+            type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
+            material: silk(color: palette.primary)
+        }
+        legwear {
+            symmetry: mirrored
+            type: thigh_high_stockings(top_cut: scalloped, skin_squeeze: 0.9mm)
+            material: sheer_tulle(color: #1E1B24, opacity: 0.78)
+        }
+        footwear {
+            symmetry: mirrored
+            type: heeled_boots(height: mid_calf, heel: 6cm)
+            material: leather_matte(color: #3B2720)
+        }
+    }
+
+    rigging {
+        standard: humanoid_vrm1
+        facial_blendshapes: anime_arkit_52
+    }
+}

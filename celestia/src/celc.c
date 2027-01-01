@@ -167,6 +167,8 @@ typedef struct {
     bool        has_physics;
     bool        has_cutout;
     QLength64   cutout_size_q;
+    bool        has_brooch;
+    uint32_t    brooch_gem_hex;
 } SemaGarmentLayer;
 
 typedef struct {
@@ -178,9 +180,12 @@ typedef struct {
     PaletteEntry     palette[16];
     uint32_t         palette_count;
 
-    // Face (v1.1)
+    // Face (v1.2 AAA)
     uint32_t         iris_color_hex;
+    uint32_t         pupil_color_hex;
+    uint32_t         lash_color_hex;
     bool             eyes_sharp;
+    bool             has_fang;
 
     // Hair (StrandField v1.1)
     uint32_t         hair_color_hex;
@@ -221,6 +226,8 @@ static void sema_init_defaults(SemaCharacterIR* ir) {
     ir->bust_scale            = (QUnit16)(0.70 * 65535.0);
     ir->leg_ratio             = (QUnit16)(0.54 * 65535.0);
     ir->iris_color_hex        = 0x2E8B57u;
+    ir->pupil_color_hex       = 0x141622u;
+    ir->lash_color_hex        = 0x1C1820u;
     ir->hair_color_hex        = 0xC84B28u;
     ir->hair_shadow_hex       = 0x7A2218u;
     ir->cap_volume            = (QUnit16)(0.35 * 65535.0);
@@ -266,7 +273,7 @@ static float resolve_landmark_y(const char* s, size_t len) {
 
 typedef enum {
     TOK_EOF = 0, TOK_IDENT, TOK_STRING, TOK_HEX, TOK_NUM,
-    TOK_LBRACE, TOK_RBRACE, TOK_LPAREN, TOK_RPAREN, TOK_COLON, TOK_COMMA, TOK_ERR
+    TOK_LBRACE, TOK_RBRACE, TOK_LPAREN, TOK_RPAREN, TOK_LBRACKET, TOK_RBRACKET, TOK_COLON, TOK_COMMA, TOK_ERR
 } TokKind;
 
 typedef struct { TokKind kind; const char* ptr; size_t len; uint32_t line; } Token;
@@ -303,8 +310,10 @@ static void lex_next(Parser* p) {
 
     if (c == '{') { p->pos++; p->cur = (Token){TOK_LBRACE, st, 1, ln}; return; }
     if (c == '}') { p->pos++; p->cur = (Token){TOK_RBRACE, st, 1, ln}; return; }
-    if (c == '(') { p->pos++; p->cur = (Token){TOK_LPAREN, st, 1, ln}; return; }
-    if (c == ')') { p->pos++; p->cur = (Token){TOK_RPAREN, st, 1, ln}; return; }
+    if (c == '(') { p->pos++; p->cur = (Token){TOK_LPAREN,   st, 1, ln}; return; }
+    if (c == ')') { p->pos++; p->cur = (Token){TOK_RPAREN,   st, 1, ln}; return; }
+    if (c == '[') { p->pos++; p->cur = (Token){TOK_LBRACKET, st, 1, ln}; return; }
+    if (c == ']') { p->pos++; p->cur = (Token){TOK_RBRACKET, st, 1, ln}; return; }
     if (c == ':') { p->pos++; p->cur = (Token){TOK_COLON,  st, 1, ln}; return; }
     if (c == ',') { p->pos++; p->cur = (Token){TOK_COMMA,  st, 1, ln}; return; }
 
@@ -475,13 +484,62 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
             lex_next(&p);
             if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
             while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
-                Token fk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
-                if (t_eq(fk, "iris_primary")) ir->iris_color_hex = parse_color_val(&p, ir);
-                else if (t_eq(fk, "eye_shape")) {
-                    ir->eyes_sharp = t_eq(p.cur, "sharp_upturned") || t_eq(p.cur, "narrow_fierce");
-                    lex_next(&p);
+                Token fk = p.cur; lex_next(&p);
+                if (t_eq(fk, "eyes")) {
+                    if (!p_expect(&p, TOK_LBRACE, "Expected '{' after eyes.")) break;
+                    while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
+                        Token ek = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                        if (t_eq(ek, "shape")) {
+                            ir->eyes_sharp = t_eq(p.cur, "sharp_upturned") || t_eq(p.cur, "narrow_fierce");
+                            lex_next(&p);
+                        } else if (t_eq(ek, "iris_gradient")) {
+                            if (p.cur.kind == TOK_LPAREN) {
+                                lex_next(&p);
+                                while (!p.err && p.cur.kind != TOK_RPAREN && p.cur.kind != TOK_EOF) {
+                                    Token gk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                                    uint32_t col = parse_color_val(&p, ir);
+                                    if (t_eq(gk, "bottom") || t_eq(gk, "top")) ir->iris_color_hex = col;
+                                    if (p.cur.kind == TOK_COMMA) lex_next(&p);
+                                }
+                                p_expect(&p, TOK_RPAREN, "Expected ')'.");
+                            }
+                        } else if (t_eq(ek, "pupil")) {
+                            ir->pupil_color_hex = parse_material_color(&p, ir, ir->pupil_color_hex, NULL);
+                        } else if (t_eq(ek, "eyelashes")) {
+                            ir->lash_color_hex = parse_material_color(&p, ir, ir->lash_color_hex, NULL);
+                        } else {
+                            lex_next(&p);
+                            if (p.cur.kind == TOK_LPAREN) skip_parens(&p);
+                        }
+                    }
+                    p_expect(&p, TOK_RBRACE, "Expected '}' closing eyes.");
+                } else if (t_eq(fk, "mouth")) {
+                    if (!p_expect(&p, TOK_LBRACE, "Expected '{' after mouth.")) break;
+                    while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
+                        Token mk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                        if (t_eq(mk, "fang")) ir->has_fang = true;
+                        lex_next(&p);
+                        if (p.cur.kind == TOK_LPAREN) skip_parens(&p);
+                    }
+                    p_expect(&p, TOK_RBRACE, "Expected '}' closing mouth.");
                 } else {
-                    lex_next(&p);
+                    p_expect(&p, TOK_COLON, "Expected ':'.");
+                    if (t_eq(fk, "iris_primary")) ir->iris_color_hex = parse_color_val(&p, ir);
+                    else if (t_eq(fk, "eye_shape")) {
+                        ir->eyes_sharp = t_eq(p.cur, "sharp_upturned") || t_eq(p.cur, "narrow_fierce");
+                        lex_next(&p);
+                    } else if (p.cur.kind == TOK_LBRACKET) {
+                        int bd = 0;
+                        do {
+                            if (p.cur.kind == TOK_LBRACKET) bd++;
+                            else if (p.cur.kind == TOK_RBRACKET) bd--;
+                            lex_next(&p);
+                        } while (bd > 0 && p.cur.kind != TOK_EOF);
+                        if (p.cur.kind == TOK_LPAREN) skip_parens(&p);
+                    } else {
+                        lex_next(&p);
+                        if (p.cur.kind == TOK_LPAREN) skip_parens(&p);
+                    }
                 }
             }
             p_expect(&p, TOK_RBRACE, "Expected '}'.");
@@ -625,7 +683,23 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
 
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token lk = p.cur; lex_next(&p);
-                        if (t_eq(lk, "cutout")) {
+                        if (t_eq(lk, "ornament_at")) {
+                            skip_parens(&p);
+                            p_expect(&p, TOK_COLON, "Expected ':'.");
+                            gl->has_brooch = true;
+                            gl->brooch_gem_hex = 0x4DFF91u;
+                            lex_next(&p); // rigid_metal_brooch
+                            if (p.cur.kind == TOK_LPAREN) {
+                                lex_next(&p);
+                                while (!p.err && p.cur.kind != TOK_RPAREN && p.cur.kind != TOK_EOF) {
+                                    Token ok = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                                    if (t_eq(ok, "gem_color") || t_eq(ok, "color")) gl->brooch_gem_hex = parse_color_val(&p, ir);
+                                    else lex_next(&p);
+                                    if (p.cur.kind == TOK_COMMA) lex_next(&p);
+                                }
+                                p_expect(&p, TOK_RPAREN, "Expected ')'.");
+                            }
+                        } else if (t_eq(lk, "cutout")) {
                             skip_parens(&p);
                             p_expect(&p, TOK_COLON, "Expected ':'.");
                             gl->has_cutout = true;
@@ -1347,63 +1421,6 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
-    if (ir->has_braid) {
-        Vec3 spine[36], sp_N[36], sp_B[36];
-        Vec3 occ_p, occ_n;
-        eval_anime_head(H, 0.0f, 0.36f, cap_thick * 0.9f, &occ_p, &occ_n);
-        float y_end = H * ir->braid_end_y_norm;
-        for (uint32_t i = 0; i < 36; i++) {
-            float s = (float)i / 35.0f;
-            Vec3 p = v3(0.0f, occ_p.y - (occ_p.y - y_end) * s,
-                        occ_p.z - H * 0.026f * sinf(s * (float)M_PI * 0.85f) - H * 0.012f * s);
-            Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
-            if (d < H * 0.018f) p = v3_add(p, v3_scale(grad, H * 0.018f - d));
-            spine[i] = p;
-        }
-        for (uint32_t i = 0; i < 36; i++) {
-            Vec3 T = (i + 1 < 36) ? v3_norm(v3_sub(spine[i + 1], spine[i])) : v3(0.0f, -1.0f, 0.0f);
-            sp_B[i] = v3(1.0f, 0.0f, 0.0f);
-            sp_N[i] = v3_norm(v3_cross(sp_B[i], T));
-        }
-        Vec3 sub_pts[36], sub_hints[36];
-        const float cycles = 5.5f * 2.0f * (float)M_PI;
-        for (int m = 0; m < 3; m++) {
-            float phase = ((float)m * 2.0f * (float)M_PI) / 3.0f;
-            for (uint32_t i = 0; i < 36; i++) {
-                float s = (float)i / 35.0f;
-                float taper = 1.0f - 0.55f * s;
-                float ox = H * 0.016f * taper * sinf(cycles * s + phase);
-                float oz = H * 0.007f * taper * cosf(2.0f * (cycles * s + phase));
-                sub_pts[i] = v3_add(spine[i], v3_add(v3_scale(sp_B[i], ox), v3_scale(sp_N[i], oz)));
-                sub_hints[i] = v3_norm(v3_add(sp_N[i], v3_scale(sp_B[i], ox * 18.0f)));
-            }
-            emit_anime_diamond_strand(mesh, hair_sub, sub_pts, sub_hints, 36, H * 0.014f, H * 0.009f, 0.85f, 0.55f);
-        }
-        if (ir->has_ribbon) {
-            CelSubMesh* rib = begin_submesh(mesh, "Hair_RibbonBow", ir->ribbon_color_hex, 0.45f, 0.05f);
-            Vec3 anchor = v3_add(spine[3], v3(0.0f, 0.0f, -H * 0.012f));
-            Vec3 wing_pts[10], wing_h[10];
-            for (int side = -1; side <= 1; side += 2) {
-                for (uint32_t i = 0; i < 10; i++) {
-                    float s = (float)i / 9.0f;
-                    wing_pts[i] = v3(anchor.x + (float)side * H * 0.055f * sinf(s * (float)M_PI * 0.85f),
-                                     anchor.y + H * 0.016f * sinf(s * (float)M_PI) - H * 0.012f * s,
-                                     anchor.z - H * 0.008f * sinf(s * (float)M_PI));
-                    wing_h[i] = v3(0.0f, 0.2f, -1.0f);
-                }
-                emit_anime_diamond_strand(mesh, rib, wing_pts, wing_h, 10, H * 0.018f, H * 0.004f, 0.35f, 0.35f);
-                for (uint32_t i = 0; i < 10; i++) {
-                    float s = (float)i / 9.0f;
-                    wing_pts[i] = v3(anchor.x + (float)side * H * (0.010f + 0.032f * s),
-                                     anchor.y - H * 0.14f * s,
-                                     anchor.z - H * (0.010f + 0.016f * sinf(s * 2.2f)));
-                    wing_h[i] = v3((float)side * 0.25f, 0.0f, -1.0f);
-                }
-                emit_anime_diamond_strand(mesh, rib, wing_pts, wing_h, 10, H * 0.014f, H * 0.0025f, 0.6f, 0.4f);
-            }
-        }
-    }
-
     // 7. Ahoge (Signature Top Strand)
     if (ir->has_ahoge) {
         Vec3 pts[12], hints[12];
@@ -1466,6 +1483,64 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
+
+    if (ir->has_braid) {
+        Vec3 spine[36], sp_N[36], sp_B[36];
+        Vec3 occ_p, occ_n;
+        eval_anime_head(H, 0.0f, 0.36f, cap_thick * 0.9f, &occ_p, &occ_n);
+        float y_end = H * ir->braid_end_y_norm;
+        for (uint32_t i = 0; i < 36; i++) {
+            float s = (float)i / 35.0f;
+            Vec3 p = v3(0.0f, occ_p.y - (occ_p.y - y_end) * s,
+                        occ_p.z - H * 0.026f * sinf(s * (float)M_PI * 0.85f) - H * 0.012f * s);
+            Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
+            if (d < H * 0.018f) p = v3_add(p, v3_scale(grad, H * 0.018f - d));
+            spine[i] = p;
+        }
+        for (uint32_t i = 0; i < 36; i++) {
+            Vec3 T = (i + 1 < 36) ? v3_norm(v3_sub(spine[i + 1], spine[i])) : v3(0.0f, -1.0f, 0.0f);
+            sp_B[i] = v3(1.0f, 0.0f, 0.0f);
+            sp_N[i] = v3_norm(v3_cross(sp_B[i], T));
+        }
+        Vec3 sub_pts[36], sub_hints[36];
+        const float cycles = 5.5f * 2.0f * (float)M_PI;
+        for (int m = 0; m < 3; m++) {
+            float phase = ((float)m * 2.0f * (float)M_PI) / 3.0f;
+            for (uint32_t i = 0; i < 36; i++) {
+                float s = (float)i / 35.0f;
+                float taper = 1.0f - 0.55f * s;
+                float ox = H * 0.016f * taper * sinf(cycles * s + phase);
+                float oz = H * 0.007f * taper * cosf(2.0f * (cycles * s + phase));
+                sub_pts[i] = v3_add(spine[i], v3_add(v3_scale(sp_B[i], ox), v3_scale(sp_N[i], oz)));
+                sub_hints[i] = v3_norm(v3_add(sp_N[i], v3_scale(sp_B[i], ox * 18.0f)));
+            }
+            emit_anime_diamond_strand(mesh, hair_sub, sub_pts, sub_hints, 36, H * 0.014f, H * 0.009f, 0.85f, 0.55f);
+        }
+        if (ir->has_ribbon) {
+            CelSubMesh* rib = begin_submesh(mesh, "Hair_RibbonBow", ir->ribbon_color_hex, 0.45f, 0.05f);
+            Vec3 anchor = v3_add(spine[3], v3(0.0f, 0.0f, -H * 0.012f));
+            Vec3 wing_pts[10], wing_h[10];
+            for (int side = -1; side <= 1; side += 2) {
+                for (uint32_t i = 0; i < 10; i++) {
+                    float s = (float)i / 9.0f;
+                    wing_pts[i] = v3(anchor.x + (float)side * H * 0.055f * sinf(s * (float)M_PI * 0.85f),
+                                     anchor.y + H * 0.016f * sinf(s * (float)M_PI) - H * 0.012f * s,
+                                     anchor.z - H * 0.008f * sinf(s * (float)M_PI));
+                    wing_h[i] = v3(0.0f, 0.2f, -1.0f);
+                }
+                emit_anime_diamond_strand(mesh, rib, wing_pts, wing_h, 10, H * 0.018f, H * 0.004f, 0.35f, 0.35f);
+                for (uint32_t i = 0; i < 10; i++) {
+                    float s = (float)i / 9.0f;
+                    wing_pts[i] = v3(anchor.x + (float)side * H * (0.010f + 0.032f * s),
+                                     anchor.y - H * 0.14f * s,
+                                     anchor.z - H * (0.010f + 0.016f * sinf(s * 2.2f)));
+                    wing_h[i] = v3((float)side * 0.25f, 0.0f, -1.0f);
+                }
+                emit_anime_diamond_strand(mesh, rib, wing_pts, wing_h, 10, H * 0.014f, H * 0.0025f, 0.6f, 0.4f);
+            }
+        }
+    }
+
     // 6. Desafío 06: Full 3D Anime Face (contiguous sub-meshes: Sclera, Iris, Pupil, Highlight, Lashes, Brows, Mouth)
     {
         const uint32_t segs = 14;
@@ -1501,7 +1576,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
 
         // 6c. Dark Pupil
-        CelSubMesh* pup = begin_submesh(mesh, "Face_EyePupil", 0x141622u, 0.08f, 0.0f);
+        CelSubMesh* pup = begin_submesh(mesh, "Face_EyePupil", ir->pupil_color_hex, 0.08f, 0.0f);
         for (int side = -1; side <= 1; side += 2) {
             Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
             Vec3 pp = v3_add(ep, v3_scale(en, H * 0.0016f));
@@ -1539,7 +1614,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
 
         // 6e. 3D Thick Upper Eyelashes
-        CelSubMesh* lash = begin_submesh(mesh, "Face_Eyelashes", 0x1C1820u, 0.35f, 0.0f);
+        CelSubMesh* lash = begin_submesh(mesh, "Face_Eyelashes", ir->lash_color_hex, 0.35f, 0.0f);
         for (int side = -1; side <= 1; side += 2) {
             Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
             float slant = ir->eyes_sharp ? ((float)side * 0.0020f * H) : 0.0f;
@@ -2235,6 +2310,30 @@ int main(int argc, char** argv) {
             if (gl->has_cutout) {
                 build_cutout_bezel_mesh(&mesh, &ir, gl);
             }
+        }
+        if (gl->has_brooch) {
+            // 3D Rigid Metallic Rhombus Vision Frame + Emissive Gem at waist.back
+            const float H = qlen_to_f32(ir.height_q);
+            Vec3 wb, wn; eval_torso(&ir, 0.0f, 0.44f, qlen_to_f32(gl->base_offset_q) + 0.008f, &wb, &wn);
+            char fnm[32], gnm[32];
+            snprintf(fnm, sizeof(fnm), "Layer%u_VisionFrame", gl->layer_idx);
+            snprintf(gnm, sizeof(gnm), "Layer%u_VisionGem", gl->layer_idx);
+            CelSubMesh* frm = begin_submesh(&mesh, fnm, 0xF4C465u, 0.20f, 0.92f);
+            float fr = H * 0.026f, fd = H * 0.006f;
+            Vec3 fc = v3_add(wb, v3(0.0f, 0.0f, -fd));
+            uint32_t c0 = push_vert(&mesh, frm, fc, v3(0,0,-1), 0.5f, 0.5f);
+            static const float dx[4] = { 0, 1, 0, -1 }, dy[4] = { 1, 0, -1, 0 };
+            for (int k = 0; k < 4; k++)
+                push_vert(&mesh, frm, v3_add(wb, v3(dx[k]*fr, dy[k]*fr, -fd*0.4f)), v3_norm(v3(dx[k]*0.4f, dy[k]*0.4f, -1.0f)), 0.5f, 0.5f);
+            for (int k = 0; k < 4; k++) push_tri(&mesh, frm, c0, c0 + 1 + k, c0 + 1 + ((k + 1) % 4));
+
+            CelSubMesh* gem = begin_submesh(&mesh, gnm, gl->brooch_gem_hex, 0.08f, 0.15f);
+            float gr = H * 0.016f;
+            Vec3 gc = v3_add(wb, v3(0.0f, 0.0f, -fd * 1.45f));
+            uint32_t g0 = push_vert(&mesh, gem, gc, v3(0,0,-1), 0.5f, 0.5f);
+            for (int k = 0; k < 4; k++)
+                push_vert(&mesh, gem, v3_add(wb, v3(dx[k]*gr, dy[k]*gr, -fd*0.95f)), v3_norm(v3(dx[k]*0.3f, dy[k]*0.3f, -1.0f)), 0.5f, 0.5f);
+            for (int k = 0; k < 4; k++) push_tri(&mesh, gem, g0, g0 + 1 + k, g0 + 1 + ((k + 1) % 4));
         }
     }
 
