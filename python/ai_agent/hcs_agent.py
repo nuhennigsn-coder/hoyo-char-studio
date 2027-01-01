@@ -279,6 +279,54 @@ def apply_plan(vlad_path: Path, plan: dict[str, Any], out_path: Path) -> dict[st
     }
 
 
+def merge_vlads(inputs: list[Path], out_path: Path, name: str | None = None) -> dict[str, Any]:
+    """Split-Mesh Kitbashing Assembler: combines multiple `.vlad` parts (body + head + hair + outfit)
+    into a single unified `.vlad` preserving all meshes, Shape Keys, and `.vtex` textures."""
+    merged_meshes = []
+    merged_morphs = []
+    merged_textures = []
+    seen_tex: set[str] = set()
+    base_manifest: dict[str, Any] | None = None
+
+    for p in inputs:
+        doc = read_vlad(p)
+        if base_manifest is None and doc.manifest:
+            base_manifest = dict(doc.manifest)
+        merged_meshes.extend(doc.meshes)
+        merged_morphs.extend(doc.morphs)
+        for t in doc.textures:
+            if t.name not in seen_tex:
+                seen_tex.add(t.name)
+                merged_textures.append(t)
+
+    if base_manifest is None:
+        base_manifest = {
+            "schema_version": "0.1.0",
+            "name": name or out_path.stem,
+            "archetype": "medium_female",
+            "scale_meters": 1.68,
+            "slots": {},
+        }
+    elif name:
+        base_manifest["name"] = name
+
+    write_vlad(
+        out_path,
+        VladDocument(
+            manifest=base_manifest,
+            meshes=merged_meshes,
+            morphs=merged_morphs,
+            textures=merged_textures,
+        ),
+    )
+    return {
+        "status": "OK",
+        "output": str(out_path),
+        "sources": [str(p) for p in inputs],
+        "summary": describe_vlad(out_path)["summary"],
+    }
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Holistic AI-Agent CLI for hoyo-char-studio (.vlad)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -291,12 +339,20 @@ def main() -> None:
     a.add_argument("plan", type=Path)
     a.add_argument("--out", type=Path, required=True)
 
+    m = sub.add_parser("merge", help="Split-mesh assemble multiple .vlad parts into one character")
+    m.add_argument("inputs", nargs="+", type=Path)
+    m.add_argument("--out", type=Path, required=True)
+    m.add_argument("--name", default=None)
+
     args = p.parse_args()
     if args.cmd == "describe":
         print(json.dumps(describe_vlad(args.vlad), indent=2, ensure_ascii=False))
     elif args.cmd == "apply":
         plan = json.loads(args.plan.read_text(encoding="utf-8"))
         result = apply_plan(args.vlad, plan, args.out)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    elif args.cmd == "merge":
+        result = merge_vlads(args.inputs, args.out, name=args.name)
         print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

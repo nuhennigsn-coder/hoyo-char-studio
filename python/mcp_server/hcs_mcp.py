@@ -19,8 +19,8 @@ sys.path.insert(0, str(REPO_ROOT / "python" / "vtex"))
 sys.path.insert(0, str(REPO_ROOT / "python" / "creator"))
 
 from create_character import ARCHETYPE_HEIGHTS, GENSHIN_PALETTES, create_character
-from hcs_agent import apply_plan, describe_vlad
-from vtex_tool import cmd_pack, cmd_set_tier, cmd_unpack
+from hcs_agent import apply_plan, describe_vlad, merge_vlads
+from vtex_tool import cmd_merge_atlas, cmd_pack, cmd_set_tier, cmd_unpack
 
 BLOOD_BIN = Path(os.environ.get("BLOOD_BIN", str(Path.home() / ".blood" / "blood")))
 
@@ -139,6 +139,32 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_merge",
+        "description": "Split-mesh kitbashing assembler: merge multiple .vlad parts (body, head, hair, outfit) into one unified .vlad.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["inputs", "out_path"],
+            "properties": {
+                "inputs": {"type": "array", "items": {"type": "string"}},
+                "out_path": {"type": "string"},
+                "name": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "vtex_merge_atlas",
+        "description": "Combine separate per-part albedo PNGs in a .vtex folder into one clean grid atlas PNG + UV layout JSON.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vtex_dir", "out_png"],
+            "properties": {
+                "vtex_dir": {"type": "string"},
+                "out_png": {"type": "string"},
+                "tile_size": {"type": "integer", "default": 1024},
+            },
+        },
+    },
 ]
 
 
@@ -206,6 +232,18 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             archetype=args.get("archetype", "tall_female"),
             palette_name=args.get("palette", "sakura_pastel"),
             base_vlad=base,
+        )
+    if name == "vlad_merge":
+        return merge_vlads(
+            [Path(p) for p in args["inputs"]],
+            Path(args["out_path"]),
+            name=args.get("name"),
+        )
+    if name == "vtex_merge_atlas":
+        return cmd_merge_atlas(
+            Path(args["vtex_dir"]),
+            Path(args["out_png"]),
+            tile_size=int(args.get("tile_size", 1024)),
         )
     raise ValueError(f"Unknown tool: {name}")
 

@@ -165,6 +165,54 @@ def cmd_validate(vtex_dir: Path) -> None:
     )
 
 
+def cmd_merge_atlas(vtex_dir: Path, out_png: Path, tile_size: int = 1024) -> dict:
+    """Combines separate per-part albedo PNGs from a `.vtex` folder into one grid atlas PNG
+    plus a companion `atlas_layout.json` with exact UV offsets/scales."""
+    import math
+    from PIL import Image  # type: ignore
+
+    manifest = json.loads((vtex_dir / "vtex.json").read_text(encoding="utf-8"))
+    albedos = [e for e in manifest.get("textures", []) if e.get("role") == "albedo"]
+    if not albedos:
+        raise ValueError("No albedo textures found in .vtex folder")
+
+    grid = math.ceil(math.sqrt(len(albedos)))
+    atlas_size = grid * tile_size
+    atlas = Image.new("RGBA", (atlas_size, atlas_size), (0, 0, 0, 255))
+    layout = []
+
+    for idx, entry in enumerate(albedos):
+        gx = idx % grid
+        gy = idx // grid
+        fpath = vtex_dir / entry["file"]
+        with Image.open(fpath) as im:
+            tile = im.convert("RGBA").resize((tile_size, tile_size), Image.Resampling.LANCZOS)
+            atlas.paste(tile, (gx * tile_size, gy * tile_size))
+        layout.append(
+            {
+                "name": entry["name"],
+                "file": entry["file"],
+                "grid": [gx, gy],
+                "uv_offset": [gx / grid, gy / grid],
+                "uv_scale": [1.0 / grid, 1.0 / grid],
+            }
+        )
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    atlas.save(out_png)
+    layout_path = out_png.with_suffix(".layout.json")
+    info = {
+        "atlas": str(out_png),
+        "grid": grid,
+        "tile_size": tile_size,
+        "atlas_size": atlas_size,
+        "tiles": layout,
+    }
+    layout_path.write_text(json.dumps(info, indent=2), encoding="utf-8")
+    print(f"[vtex] Merged {len(albedos)} albedo(s) into {atlas_size}x{atlas_size} atlas -> {out_png}")
+    return info
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="AI-first .vtex (Vlad Texture Stack) CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -191,6 +239,11 @@ def main() -> None:
     vl = sub.add_parser("validate")
     vl.add_argument("vtex_dir", type=Path)
 
+    ma = sub.add_parser("merge-atlas")
+    ma.add_argument("vtex_dir", type=Path)
+    ma.add_argument("--out", type=Path, required=True)
+    ma.add_argument("--tile-size", type=int, default=1024)
+
     args = p.parse_args()
     if args.cmd == "unpack":
         cmd_unpack(args.vlad, args.out_dir)
@@ -202,6 +255,8 @@ def main() -> None:
         cmd_recolor(args.vtex_dir, args.lit, args.sss, args.shadow)
     elif args.cmd == "validate":
         cmd_validate(args.vtex_dir)
+    elif args.cmd == "merge-atlas":
+        cmd_merge_atlas(args.vtex_dir, args.out, tile_size=args.tile_size)
 
 
 if __name__ == "__main__":
