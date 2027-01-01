@@ -814,6 +814,7 @@ typedef struct __attribute__((aligned(64))) CelMeshSoA {
     alignas(64) float     uv_v[MAX_SOA_VERTS];
     alignas(64) uint16_t  joints[MAX_SOA_VERTS][4];
     alignas(64) float     weights[MAX_SOA_VERTS][4];
+    alignas(64) uint16_t  vcol[MAX_SOA_VERTS][4]; // R=AO, G=ShadowThresh, B=OutlineWidth, A=SpecMask
     alignas(64) uint32_t  indices[MAX_SOA_INDICES];
 
     uint32_t   total_verts;
@@ -876,6 +877,17 @@ static uint32_t push_vert(CelMeshSoA* m, CelSubMesh* s, Vec3 p, Vec3 n, float u,
     m->norm_x[gi] = n.x; m->norm_y[gi] = n.y; m->norm_z[gi] = n.z;
     m->uv_u[gi]   = u;   m->uv_v[gi]   = v;
     auto_skin_vertex(m->char_height_m, p, m->joints[gi], m->weights[gi]);
+
+    // Desafío 10: NPR Vertex Colors (R=AO, G=ShadowThresh, B=OutlineWidth, A=SpecMask)
+    float outline_w = 1.0f;
+    if (strncmp(s->name, "Face_Eye", 8) == 0)       outline_w = 0.0f;
+    else if (strcmp(s->name, "Head_AnimeFace") == 0) outline_w = 0.35f;
+    float ao = 0.92f;
+    float spec = (s->metallic > 0.5f) ? 1.0f : 0.25f;
+    m->vcol[gi][0] = (uint16_t)(ao * 65535.0f);
+    m->vcol[gi][1] = 32768u;
+    m->vcol[gi][2] = (uint16_t)(outline_w * 65535.0f);
+    m->vcol[gi][3] = (uint16_t)(spec * 65535.0f);
 
     if (li == 0) {
         s->min_pos[0] = s->max_pos[0] = p.x;
@@ -1663,10 +1675,10 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
     JointDef joints[NUM_JOINTS];
     build_humanoid_skeleton(mesh->char_height_m, joints);
 
-    // Per submesh: POS(12) + NRM(12) + UV(8) + JOINTS_0(8) + WEIGHTS_0(16) = 56 bytes/vert + INDICES(4)
-    size_t bin_sz = (size_t)NUM_JOINTS * 64u; // Inverse Bind Matrices (16 floats each)
+    // Per submesh: POS(12) + NRM(12) + UV(8) + JOINTS_0(8) + WEIGHTS_0(16) + COLOR_0(8) = 64 bytes/vert + INDICES(4)
+    size_t bin_sz = (size_t)NUM_JOINTS * 64u;
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
-        bin_sz += (size_t)mesh->submeshes[s].vert_count * 56u + (size_t)mesh->submeshes[s].idx_count * 4u;
+        bin_sz += (size_t)mesh->submeshes[s].vert_count * 64u + (size_t)mesh->submeshes[s].idx_count * 4u;
     }
     size_t bin_pad = (bin_sz + 3u) & ~3u;
     uint8_t* bin = (uint8_t*)calloc(1, bin_pad);
@@ -1686,54 +1698,59 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
         cur += 64;
     }
 
-    size_t bvo[MAX_SUBMESHES * 6], bvl[MAX_SUBMESHES * 6];
+    size_t bvo[MAX_SUBMESHES * 7], bvl[MAX_SUBMESHES * 7];
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
         const CelSubMesh* sm = &mesh->submeshes[s];
         uint32_t v0 = sm->vert_offset, vc = sm->vert_count;
 
         // 0: POSITION
-        bvo[s * 6 + 0] = cur; bvl[s * 6 + 0] = (size_t)vc * 12u;
+        bvo[s * 7 + 0] = cur; bvl[s * 7 + 0] = (size_t)vc * 12u;
         float* dp = (float*)(bin + cur);
         for (uint32_t i = 0; i < vc; i++) {
             dp[i * 3 + 0] = qlen_to_f32(mesh->pos_qx[v0 + i]);
             dp[i * 3 + 1] = qlen_to_f32(mesh->pos_qy[v0 + i]);
             dp[i * 3 + 2] = qlen_to_f32(mesh->pos_qz[v0 + i]);
         }
-        cur += bvl[s * 6 + 0];
+        cur += bvl[s * 7 + 0];
 
         // 1: NORMAL
-        bvo[s * 6 + 1] = cur; bvl[s * 6 + 1] = (size_t)vc * 12u;
+        bvo[s * 7 + 1] = cur; bvl[s * 7 + 1] = (size_t)vc * 12u;
         float* dn = (float*)(bin + cur);
         for (uint32_t i = 0; i < vc; i++) {
             dn[i * 3 + 0] = mesh->norm_x[v0 + i];
             dn[i * 3 + 1] = mesh->norm_y[v0 + i];
             dn[i * 3 + 2] = mesh->norm_z[v0 + i];
         }
-        cur += bvl[s * 6 + 1];
+        cur += bvl[s * 7 + 1];
 
         // 2: TEXCOORD_0
-        bvo[s * 6 + 2] = cur; bvl[s * 6 + 2] = (size_t)vc * 8u;
+        bvo[s * 7 + 2] = cur; bvl[s * 7 + 2] = (size_t)vc * 8u;
         float* du = (float*)(bin + cur);
         for (uint32_t i = 0; i < vc; i++) {
             du[i * 2 + 0] = mesh->uv_u[v0 + i];
             du[i * 2 + 1] = 1.0f - mesh->uv_v[v0 + i];
         }
-        cur += bvl[s * 6 + 2];
+        cur += bvl[s * 7 + 2];
 
         // 3: JOINTS_0 (UNSIGNED_SHORT VEC4)
-        bvo[s * 6 + 3] = cur; bvl[s * 6 + 3] = (size_t)vc * 8u;
-        memcpy(bin + cur, &mesh->joints[v0][0], bvl[s * 6 + 3]);
-        cur += bvl[s * 6 + 3];
+        bvo[s * 7 + 3] = cur; bvl[s * 7 + 3] = (size_t)vc * 8u;
+        memcpy(bin + cur, &mesh->joints[v0][0], bvl[s * 7 + 3]);
+        cur += bvl[s * 7 + 3];
 
         // 4: WEIGHTS_0 (FLOAT VEC4)
-        bvo[s * 6 + 4] = cur; bvl[s * 6 + 4] = (size_t)vc * 16u;
-        memcpy(bin + cur, &mesh->weights[v0][0], bvl[s * 6 + 4]);
-        cur += bvl[s * 6 + 4];
+        bvo[s * 7 + 4] = cur; bvl[s * 7 + 4] = (size_t)vc * 16u;
+        memcpy(bin + cur, &mesh->weights[v0][0], bvl[s * 7 + 4]);
+        cur += bvl[s * 7 + 4];
 
-        // 5: INDICES
-        bvo[s * 6 + 5] = cur; bvl[s * 6 + 5] = (size_t)sm->idx_count * 4u;
-        memcpy(bin + cur, &mesh->indices[sm->idx_offset], bvl[s * 6 + 5]);
-        cur += bvl[s * 6 + 5];
+        // 5: COLOR_0 (UNSIGNED_SHORT VEC4 normalized: R=AO, G=Thresh, B=Outline, A=Spec)
+        bvo[s * 7 + 5] = cur; bvl[s * 7 + 5] = (size_t)vc * 8u;
+        memcpy(bin + cur, &mesh->vcol[v0][0], bvl[s * 7 + 5]);
+        cur += bvl[s * 7 + 5];
+
+        // 6: INDICES
+        bvo[s * 7 + 6] = cur; bvl[s * 7 + 6] = (size_t)sm->idx_count * 4u;
+        memcpy(bin + cur, &mesh->indices[sm->idx_offset], bvl[s * 7 + 6]);
+        cur += bvl[s * 7 + 6];
     }
 
     size_t jl = 0;
@@ -1803,19 +1820,19 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
     }
     JP("],\"meshes\":[{\"name\":\"CelestiaCharacterMesh\",\"primitives\":[");
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
-        uint32_t b = 1 + s * 6;
+        uint32_t b = 1 + s * 7;
         JP("%s{\"attributes\":{\"POSITION\":%u,\"NORMAL\":%u,\"TEXCOORD_0\":%u,"
-           "\"JOINTS_0\":%u,\"WEIGHTS_0\":%u},\"indices\":%u,\"material\":%u,\"mode\":4}",
-           (s ? "," : ""), b, b + 1, b + 2, b + 3, b + 4, b + 5, s);
+           "\"JOINTS_0\":%u,\"WEIGHTS_0\":%u,\"COLOR_0\":%u},\"indices\":%u,\"material\":%u,\"mode\":4}",
+           (s ? "," : ""), b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, s);
     }
     JP("]}],\"buffers\":[{\"byteLength\":%zu}],\"bufferViews\":[", bin_pad);
     // BufferView 0 = IBM
     JP("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":%zu}", (size_t)NUM_JOINTS * 64u);
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
-        for (uint32_t k = 0; k < 6; k++) {
-            uint32_t idx = s * 6 + k;
+        for (uint32_t k = 0; k < 7; k++) {
+            uint32_t idx = s * 7 + k;
             JP(",{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":%u}",
-               bvo[idx], bvl[idx], (k == 5) ? 34963u : 34962u);
+               bvo[idx], bvl[idx], (k == 6) ? 34963u : 34962u);
         }
     }
     JP("],\"accessors\":[");
@@ -1823,7 +1840,7 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
     JP("{\"bufferView\":0,\"componentType\":5126,\"count\":%d,\"type\":\"MAT4\"}", NUM_JOINTS);
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
         const CelSubMesh* sm = &mesh->submeshes[s];
-        uint32_t b = 1 + s * 6;
+        uint32_t b = 1 + s * 7;
         JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC3\","
            "\"min\":[%.6f,%.6f,%.6f],\"max\":[%.6f,%.6f,%.6f]}",
            b, sm->vert_count,
@@ -1833,7 +1850,8 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
         JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC2\"}", b + 2, sm->vert_count);
         JP(",{\"bufferView\":%u,\"componentType\":5123,\"count\":%u,\"type\":\"VEC4\"}", b + 3, sm->vert_count);
         JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC4\"}", b + 4, sm->vert_count);
-        JP(",{\"bufferView\":%u,\"componentType\":5125,\"count\":%u,\"type\":\"SCALAR\"}", b + 5, sm->idx_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5123,\"normalized\":true,\"count\":%u,\"type\":\"VEC4\"}", b + 5, sm->vert_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5125,\"count\":%u,\"type\":\"SCALAR\"}", b + 6, sm->idx_count);
     }
     JP("]}");
     #undef JP
@@ -1856,13 +1874,105 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
 }
 
 // ----------------------------------------------------------------------------
-// 8. CLI ENTRYPOINT
+// 8. DESAFÍO 01 (--emit-schemas) & DESAFÍO 11 (--bake-sdf 16-bit Face SDF)
+// ----------------------------------------------------------------------------
+
+static bool emit_dual_schemas(const char* out_dir) {
+    static const char* ARCHETYPES[] = { "tall_female", "medium_female", "short_female", "tall_male", "medium_male" };
+    static const char* GARMENTS[]   = { "wrap_bodice", "structured_vest", "pleated_skirt", "fitted_shorts", "split_swallowtail", "draped_cape" };
+    static const char* MATERIALS[]  = { "silk", "leather_matte", "velvet", "gold_metallic", "silver_metallic", "sheer_tulle", "gem_emissive" };
+
+    char gbnf_path[256], json_path[256];
+    snprintf(gbnf_path, sizeof(gbnf_path), "%s/celestia_gen.gbnf", out_dir);
+    snprintf(json_path, sizeof(json_path), "%s/celestia_gen.schema.json", out_dir);
+
+    FILE* fg = fopen(gbnf_path, "wb");
+    if (!fg) return false;
+    fprintf(fg, "# Auto-generated by celc --emit-schemas (Single Source of Truth)\n");
+    fprintf(fg, "archetype-id ::= ");
+    for (size_t i = 0; i < 5; i++) fprintf(fg, "%s\"%s\"", i ? " | " : "", ARCHETYPES[i]);
+    fprintf(fg, "\ngarment-id   ::= ");
+    for (size_t i = 0; i < 6; i++) fprintf(fg, "%s\"%s\"", i ? " | " : "", GARMENTS[i]);
+    fprintf(fg, "\nmat-preset   ::= ");
+    for (size_t i = 0; i < 7; i++) fprintf(fg, "%s\"%s\"", i ? " | " : "", MATERIALS[i]);
+    fprintf(fg, "\n");
+    fclose(fg);
+
+    FILE* fj = fopen(json_path, "wb");
+    if (!fj) return false;
+    fprintf(fj, "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"CelestiaDSL v1.1\",\"type\":\"object\",\"properties\":{");
+    fprintf(fj, "\"archetype\":{\"enum\":[");
+    for (size_t i = 0; i < 5; i++) fprintf(fj, "%s\"%s\"", i ? "," : "", ARCHETYPES[i]);
+    fprintf(fj, "]},\"garment\":{\"enum\":[");
+    for (size_t i = 0; i < 6; i++) fprintf(fj, "%s\"%s\"", i ? "," : "", GARMENTS[i]);
+    fprintf(fj, "]},\"material\":{\"enum\":[");
+    for (size_t i = 0; i < 7; i++) fprintf(fj, "%s\"%s\"", i ? "," : "", MATERIALS[i]);
+    fprintf(fj, "]}}}\n");
+    fclose(fj);
+    return true;
+}
+
+// 16-bit Linear Face SDF Baker (R16_UNORM PGM 512x512, 128 sun azimuth angles)
+static bool bake_face_sdf_16bit_pgm(const char* out_pgm, uint32_t size) {
+    FILE* f = fopen(out_pgm, "wb");
+    if (!f) return false;
+    fprintf(f, "P5\n%u %u\n65535\n", size, size);
+    uint8_t* row = (uint8_t*)malloc((size_t)size * 2u);
+    if (!row) { fclose(f); return false; }
+
+    for (uint32_t py = 0; py < size; py++) {
+        float v = 1.0f - ((float)py + 0.5f) / (float)size; // 0=chin, 1=forehead
+        for (uint32_t px = 0; px < size; px++) {
+            float u = ((float)px + 0.5f) / (float)size;
+            // Canonical idealized anime face proxy (ellipsoid cheek + soft nose wedge + Rembrandt triangle)
+            float nx_c = (u - 0.5f) * 2.0f;
+            float ny_c = (v - 0.48f) * 2.0f;
+            float nose_ridge = 0.22f * expf(-powf(nx_c / 0.14f, 2.0f)) * expf(-powf((ny_c + 0.05f) / 0.35f, 2.0f));
+            float cheek_tri  = 0.18f * expf(-powf((fabsf(nx_c) - 0.34f) / 0.20f, 2.0f)) * expf(-powf((ny_c + 0.10f) / 0.22f, 2.0f));
+            float brow_shade = 0.12f * smoothstepf(0.18f, 0.42f, ny_c);
+
+            // Binary search over 128 horizontal sun azimuth angles theta in [0, pi]
+            float lo = 0.0f, hi = (float)M_PI;
+            for (int step = 0; step < 8; step++) {
+                float mid = 0.5f * (lo + hi);
+                float lx = sinf(mid), lz = cosf(mid);
+                float nz = sqrtf(fmaxf(0.05f, 1.0f - 0.65f * nx_c * nx_c - 0.45f * ny_c * ny_c));
+                float ndotl = (nx_c * 0.85f) * lx + (nz + nose_ridge + cheek_tri - brow_shade) * lz;
+                if (ndotl > 0.08f) lo = mid; else hi = mid;
+            }
+            float thresh = fminf(fmaxf((0.5f * (lo + hi)) / (float)M_PI, 0.0f), 1.0f);
+            uint16_t val = (uint16_t)(thresh * 65535.0f + 0.5f);
+            // PGM 16-bit is big-endian
+            row[px * 2 + 0] = (uint8_t)(val >> 8);
+            row[px * 2 + 1] = (uint8_t)(val & 0xFFu);
+        }
+        fwrite(row, 1, (size_t)size * 2u, f);
+    }
+    free(row);
+    fclose(f);
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// 9. CLI ENTRYPOINT
 // ----------------------------------------------------------------------------
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: celc <input.cel> [-o <output.glb|output.vrm>] [--check]\n");
+        fprintf(stderr, "Usage: celc <input.cel> [-o <out.glb|out.vrm>] [--check] | --emit-schemas <dir> | --bake-sdf <out.pgm>\n");
         return 1;
+    }
+    if (strcmp(argv[1], "--emit-schemas") == 0) {
+        const char* dir = (argc >= 3) ? argv[2] : "grammar";
+        if (!emit_dual_schemas(dir)) { fprintf(stderr, "[CEL-ERR] Failed emitting schemas to %s\n", dir); return 1; }
+        printf("[CELESTIA SCHEMA OK] Emitted %s/celestia_gen.gbnf & %s/celestia_gen.schema.json\n", dir, dir);
+        return 0;
+    }
+    if (strcmp(argv[1], "--bake-sdf") == 0) {
+        const char* out_pgm = (argc >= 3) ? argv[2] : "out/face_sdf_16bit.pgm";
+        if (!bake_face_sdf_16bit_pgm(out_pgm, 512)) { fprintf(stderr, "[CEL-ERR] Failed baking SDF to %s\n", out_pgm); return 1; }
+        printf("[CELESTIA SDF OK] Baked 512x512 16-bit Linear Face SDF -> %s\n", out_pgm);
+        return 0;
     }
     const char* in_file = argv[1];
     const char* out_file = "out/character.glb";
