@@ -1,0 +1,75 @@
+character "Cryo_Archon_Duelist" {
+    archetype: tall_female {
+        height: 1.68m
+        bust_scale: 0.68
+        leg_ratio: 0.56
+    }
+
+    palette {
+        ice_white: #EAF6FF
+        frost_blue: #3B7DD8
+        midnight: #1B243B
+        silver: #DCE6F2
+        cryo_iris: #5BE3FF
+        hair_silver: #D8E4F0
+    }
+
+    face {
+        eye_shape: sharp_upturned
+        iris_primary: palette.cryo_iris
+        pupil_style: star
+        sdf_shadow_smoothness: 0.12
+    }
+
+    hair {
+        shader: cel_hair(color: palette.hair_silver, shadow_tint: #6B82A8)
+        base_cap { volume: 0.40 }
+        fringe "crystal_bangs" { strands: 7 length: eyebrow_level curve: inward_soft }
+        side_locks { length: mid_chest taper: sharp_point }
+        ahoge { height: 7cm curl: 35deg }
+        back_mass { style: twin_tails length: hip_level spread: 0.65 }
+    }
+
+    outfit {
+        layer 1 "frost_bodice" {
+            type: wrap_bodice(top: sweetheart, bottom: natural_waist)
+            material: silk(color: palette.ice_white)
+            trim(edges.top): gold_piping(color: palette.silver, width: 6mm)
+        }
+        layer 2 "duelist_shorts" {
+            type: fitted_shorts(length: mid_thigh, cuff_fold: true)
+            material: leather_matte(color: palette.midnight)
+        }
+        layer 3 "asymmetric_vest" {
+            type: structured_vest(cut: cropped_asymmetric)
+            material: velvet(color: palette.frost_blue)
+            trim(edges.top): gold_piping(color: palette.silver, width: 5mm)
+        }
+        layer 4 "shoulder_cape" {
+            attach_to: back.scapula_center
+            type: draped_cape(coverage: half_left, length: knee_level)
+            material: silk(color: palette.midnight)
+            physics: bone_chain(segments: 4, stiffness: 0.28)
+        }
+        sleeves {
+            symmetry: mirrored
+            type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
+            material: silk(color: palette.ice_white)
+        }
+        legwear {
+            symmetry: mirrored
+            type: thigh_high_stockings(top_cut: scalloped)
+            material: silk(color: palette.midnight)
+        }
+        footwear {
+            symmetry: mirrored
+            type: heeled_boots(height: mid_calf, heel: 6cm)
+            material: leather_matte(color: palette.midnight)
+        }
+    }
+
+    rigging {
+        standard: humanoid_vrm1
+        facial_blendshapes: anime_arkit_52
+    }
+}

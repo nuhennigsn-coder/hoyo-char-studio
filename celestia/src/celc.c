@@ -101,8 +101,18 @@ typedef enum {
     GARMENT_SWEETHEART_BODICE = 1,
     GARMENT_ASYMMETRIC_VEST,
     GARMENT_PLEATED_SKIRT,
-    GARMENT_SPLIT_SWALLOWTAIL
+    GARMENT_SPLIT_SWALLOWTAIL,
+    GARMENT_DRAPED_CAPE,
+    GARMENT_FITTED_SHORTS
 } GarmentKind;
+
+typedef enum {
+    BACKMASS_NONE = 0,
+    BACKMASS_BOB_CUT,
+    BACKMASS_FLOWING_LAYERED,
+    BACKMASS_TWIN_TAILS,
+    BACKMASS_HIGH_PONYTAIL
+} BackMassStyle;
 
 typedef struct { char name[32]; uint32_t rgb24; } PaletteEntry;
 
@@ -117,8 +127,10 @@ typedef struct {
     QLength64   thickness_q;
     uint8_t     tail_count;
     uint8_t     pleats;
+    int8_t      cape_side; // -1 = half_right, +1 = half_left, 0 = full_shoulders
     QUnit16     flare;
     float       target_y_norm;
+    bool        has_physics;
 } SemaGarmentLayer;
 
 typedef struct {
@@ -130,7 +142,11 @@ typedef struct {
     PaletteEntry     palette[16];
     uint32_t         palette_count;
 
-    // Hair (StrandField)
+    // Face (v1.1)
+    uint32_t         iris_color_hex;
+    bool             eyes_sharp;
+
+    // Hair (StrandField v1.1)
     uint32_t         hair_color_hex;
     uint32_t         hair_shadow_hex;
     QUnit16          cap_volume;
@@ -143,36 +159,46 @@ typedef struct {
     float            braid_end_y_norm;
     bool             has_ribbon;
     uint32_t         ribbon_color_hex;
+    bool             has_ahoge;
+    QLength64        ahoge_height_q;
+    BackMassStyle    back_mass_style;
+    float            back_mass_end_y_norm;
 
     // Outfit layers
     SemaGarmentLayer layers[8];
     uint32_t         layer_count;
 
-    // Limb wear (M4)
+    // Limb wear (M4 + v1.1)
     bool             has_sleeves;
     uint32_t         sleeves_color_hex;
     bool             has_boots;
     uint32_t         boots_color_hex;
-    float            boots_height_norm; // fraction of leg height (e.g. 0.45 mid_calf)
+    float            boots_height_norm;
+    bool             has_stockings;
+    uint32_t         stockings_color_hex;
 } SemaCharacterIR;
 
 static void sema_init_defaults(SemaCharacterIR* ir) {
     memset(ir, 0, sizeof(*ir));
     snprintf(ir->char_name, sizeof(ir->char_name), "Celestia_Character");
-    ir->height_q            = (QLength64)(1.62 * (double)QLEN_ONE_M);
-    ir->bust_scale          = (QUnit16)(0.70 * 65535.0);
-    ir->leg_ratio           = (QUnit16)(0.54 * 65535.0);
-    ir->hair_color_hex      = 0xC84B28u;
-    ir->hair_shadow_hex     = 0x7A2218u;
-    ir->cap_volume          = (QUnit16)(0.35 * 65535.0);
-    ir->fringe_strands      = 5;
-    ir->fringe_end_y_norm   = 0.915f;
-    ir->sidelock_end_y_norm = 0.81f;
-    ir->braid_end_y_norm    = 0.60f;
-    ir->ribbon_color_hex    = 0x2E6F40u;
-    ir->sleeves_color_hex   = 0xE86A24u;
-    ir->boots_color_hex     = 0x3B2720u;
-    ir->boots_height_norm   = 0.45f;
+    ir->height_q              = (QLength64)(1.62 * (double)QLEN_ONE_M);
+    ir->bust_scale            = (QUnit16)(0.70 * 65535.0);
+    ir->leg_ratio             = (QUnit16)(0.54 * 65535.0);
+    ir->iris_color_hex        = 0x2E8B57u;
+    ir->hair_color_hex        = 0xC84B28u;
+    ir->hair_shadow_hex       = 0x7A2218u;
+    ir->cap_volume            = (QUnit16)(0.35 * 65535.0);
+    ir->fringe_strands        = 5;
+    ir->fringe_end_y_norm     = 0.915f;
+    ir->sidelock_end_y_norm   = 0.81f;
+    ir->braid_end_y_norm      = 0.60f;
+    ir->ribbon_color_hex      = 0x2E6F40u;
+    ir->ahoge_height_q        = QLEN_ONE_CM * 7;
+    ir->back_mass_end_y_norm  = 0.56f;
+    ir->sleeves_color_hex     = 0xE86A24u;
+    ir->boots_color_hex       = 0x3B2720u;
+    ir->boots_height_norm     = 0.45f;
+    ir->stockings_color_hex   = 0x231F28u;
 }
 
 static uint32_t sema_lookup_palette(const SemaCharacterIR* ir, const char* name, size_t len, uint32_t fallback) {
@@ -405,6 +431,20 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                 }
             }
             p_expect(&p, TOK_RBRACE, "Expected '}'.");
+        } else if (t_eq(p.cur, "face")) {
+            lex_next(&p);
+            if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
+            while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
+                Token fk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                if (t_eq(fk, "iris_primary")) ir->iris_color_hex = parse_color_val(&p, ir);
+                else if (t_eq(fk, "eye_shape")) {
+                    ir->eyes_sharp = t_eq(p.cur, "sharp_upturned") || t_eq(p.cur, "narrow_fierce");
+                    lex_next(&p);
+                } else {
+                    lex_next(&p);
+                }
+            }
+            p_expect(&p, TOK_RBRACE, "Expected '}'.");
         } else if (t_eq(p.cur, "hair")) {
             lex_next(&p);
             if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
@@ -449,6 +489,33 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token pk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
                         if (t_eq(pk, "length")) ir->sidelock_end_y_norm = resolve_landmark_y(p.cur.ptr, p.cur.len);
+                        lex_next(&p);
+                    }
+                    p_expect(&p, TOK_RBRACE, "Expected '}'.");
+                } else if (t_eq(p.cur, "ahoge")) {
+                    ir->has_ahoge = true;
+                    lex_next(&p);
+                    p_expect(&p, TOK_LBRACE, "Expected '{'.");
+                    while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
+                        Token pk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                        if (t_eq(pk, "height")) parse_qlength64(p.cur.ptr, p.cur.len, &ir->ahoge_height_q);
+                        lex_next(&p);
+                    }
+                    p_expect(&p, TOK_RBRACE, "Expected '}'.");
+                } else if (t_eq(p.cur, "back_mass")) {
+                    ir->back_mass_style = BACKMASS_FLOWING_LAYERED;
+                    lex_next(&p);
+                    p_expect(&p, TOK_LBRACE, "Expected '{'.");
+                    while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
+                        Token pk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                        if (t_eq(pk, "style")) {
+                            if (t_eq(p.cur, "bob_cut")) ir->back_mass_style = BACKMASS_BOB_CUT;
+                            else if (t_eq(p.cur, "twin_tails")) ir->back_mass_style = BACKMASS_TWIN_TAILS;
+                            else if (t_eq(p.cur, "high_ponytail")) ir->back_mass_style = BACKMASS_HIGH_PONYTAIL;
+                            else ir->back_mass_style = BACKMASS_FLOWING_LAYERED;
+                        } else if (t_eq(pk, "length")) {
+                            ir->back_mass_end_y_norm = resolve_landmark_y(p.cur.ptr, p.cur.len);
+                        }
                         lex_next(&p);
                     }
                     p_expect(&p, TOK_RBRACE, "Expected '}'.");
@@ -544,6 +611,8 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                                 else if (t_eq(gtype, "structured_vest")) gl->kind = GARMENT_ASYMMETRIC_VEST;
                                 else if (t_eq(gtype, "pleated_skirt")) gl->kind = GARMENT_PLEATED_SKIRT;
                                 else if (t_eq(gtype, "split_swallowtail")) gl->kind = GARMENT_SPLIT_SWALLOWTAIL;
+                                else if (t_eq(gtype, "draped_cape")) gl->kind = GARMENT_DRAPED_CAPE;
+                                else if (t_eq(gtype, "fitted_shorts")) gl->kind = GARMENT_FITTED_SHORTS;
 
                                 if (p.cur.kind == TOK_LPAREN) {
                                     lex_next(&p);
@@ -553,6 +622,11 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                                         else if (t_eq(pk, "pleats")) gl->pleats = (uint8_t)strtol(p.cur.ptr, NULL, 10);
                                         else if (t_eq(pk, "flare")) parse_qunit16(p.cur.ptr, p.cur.len, &gl->flare);
                                         else if (t_eq(pk, "length")) gl->target_y_norm = resolve_landmark_y(p.cur.ptr, p.cur.len);
+                                        else if (t_eq(pk, "coverage")) {
+                                            if (t_eq(p.cur, "half_left")) gl->cape_side = 1;
+                                            else if (t_eq(p.cur, "half_right")) gl->cape_side = -1;
+                                            else gl->cape_side = 0;
+                                        }
                                         lex_next(&p);
                                         if (p.cur.kind == TOK_COMMA) lex_next(&p);
                                     }
@@ -560,6 +634,10 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                                 }
                             } else if (t_eq(lk, "material")) {
                                 gl->color_hex = parse_material_color(&p, ir, gl->color_hex);
+                            } else if (t_eq(lk, "physics")) {
+                                gl->has_physics = true;
+                                lex_next(&p);
+                                if (p.cur.kind == TOK_LPAREN) skip_parens(&p);
                             } else {
                                 lex_next(&p);
                                 if (p.cur.kind == TOK_LPAREN) skip_parens(&p);
@@ -567,7 +645,7 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                         }
                     }
                     p_expect(&p, TOK_RBRACE, "Expected '}'.");
-                    if (gl->kind != GARMENT_SPLIT_SWALLOWTAIL) {
+                    if (gl->kind != GARMENT_SPLIT_SWALLOWTAIL && gl->kind != GARMENT_DRAPED_CAPE) {
                         acc_offset += gl->thickness_q + (QLEN_ONE_MM * 4) / 10;
                     }
                 } else if (t_eq(p.cur, "sleeves")) {
@@ -577,6 +655,16 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token sk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
                         if (t_eq(sk, "material")) ir->sleeves_color_hex = parse_material_color(&p, ir, ir->sleeves_color_hex);
+                        else { lex_next(&p); if (p.cur.kind == TOK_LPAREN) skip_parens(&p); }
+                    }
+                    p_expect(&p, TOK_RBRACE, "Expected '}'.");
+                } else if (t_eq(p.cur, "legwear")) {
+                    ir->has_stockings = true;
+                    lex_next(&p);
+                    if (!p_expect(&p, TOK_LBRACE, "Expected '{'.")) break;
+                    while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
+                        Token lk = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                        if (t_eq(lk, "material")) ir->stockings_color_hex = parse_material_color(&p, ir, ir->stockings_color_hex);
                         else { lex_next(&p); if (p.cur.kind == TOK_LPAREN) skip_parens(&p); }
                     }
                     p_expect(&p, TOK_RBRACE, "Expected '}'.");
@@ -967,6 +1055,31 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
             }
         }
     }
+
+    // --- 5. Thigh-High Stockings (v1.1) ---
+    if (ir->has_stockings) {
+        CelSubMesh* stk = begin_submesh(mesh, "Legwear_Stockings", ir->stockings_color_hex, 0.55f, 0.02f);
+        for (int side = -1; side <= 1; side += 2) {
+            uint32_t base = stk->vert_count;
+            float x_hip = (float)side * H * 0.056f;
+            for (uint32_t iv = 0; iv <= 22; iv++) {
+                float t = 0.06f + ((float)iv / 22.0f) * 0.72f; // ankle to upper thigh
+                float y = H * (0.01f + t * 0.48f);
+                float r = H * (0.0235f + 0.0545f * smoothstepf(0.45f, 1.0f, t) + 0.0365f * gaussf(t, 0.34f, 0.16f));
+                for (uint32_t iu = 0; iu <= seg_u; iu++) {
+                    float u = (float)iu / (float)seg_u;
+                    float th = u * 2.0f * (float)M_PI;
+                    Vec3 n = v3_norm(v3(sinf(th), 0.0f, cosf(th)));
+                    push_vert(mesh, stk, v3(x_hip + r * sinf(th), y, r * cosf(th)), n, u, (float)iv / 22.0f);
+                }
+            }
+            for (uint32_t iv = 0; iv < 22; iv++)
+                for (uint32_t iu = 0; iu < seg_u; iu++) {
+                    uint32_t a = base + iv * (seg_u + 1) + iu;
+                    push_quad(mesh, stk, a, a + seg_u + 1, a + seg_u + 2, a + 1);
+                }
+        }
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -1164,6 +1277,97 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             }
         }
     }
+
+    // 6. Stylized 3D Anime Eyes (Sclera + Colored Iris)
+    {
+        CelSubMesh* scl = begin_submesh(mesh, "Face_EyeSclera", 0xFFFFFFu, 0.15f, 0.0f);
+        CelSubMesh* irs = begin_submesh(mesh, "Face_EyeIris", ir->iris_color_hex, 0.10f, 0.05f);
+        const uint32_t segs = 12;
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 ep, en;
+            eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0018f, &ep, &en);
+            float ew = H * 0.0135f, eh = H * (ir->eyes_sharp ? 0.0105f : 0.013f);
+            uint32_t sc = push_vert(mesh, scl, ep, en, 0.5f, 0.5f);
+            for (uint32_t i = 0; i <= segs; i++) {
+                float a = (float)i / (float)segs * 2.0f * (float)M_PI;
+                Vec3 p = v3_add(ep, v3(ew * cosf(a), eh * sinf(a), -H * 0.001f * cosf(a) * cosf(a)));
+                push_vert(mesh, scl, p, en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
+            }
+            for (uint32_t i = 0; i < segs; i++) push_tri(mesh, scl, sc, sc + 1 + i, sc + 2 + i);
+
+            Vec3 ip = v3_add(ep, v3_scale(en, H * 0.0009f));
+            float iw = ew * 0.62f, ih = eh * 0.78f;
+            uint32_t ic = push_vert(mesh, irs, ip, en, 0.5f, 0.5f);
+            for (uint32_t i = 0; i <= segs; i++) {
+                float a = (float)i / (float)segs * 2.0f * (float)M_PI;
+                Vec3 p = v3_add(ip, v3(iw * cosf(a), ih * sinf(a), 0.0f));
+                push_vert(mesh, irs, p, en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
+            }
+            for (uint32_t i = 0; i < segs; i++) push_tri(mesh, irs, ic, ic + 1 + i, ic + 2 + i);
+        }
+    }
+
+    // 7. Ahoge (Signature Top Strand)
+    if (ir->has_ahoge) {
+        Vec3 pts[12], hints[12];
+        Vec3 crown_p, crown_n;
+        eval_anime_head(H, 0.5f, 0.96f, cap_thick * 0.9f, &crown_p, &crown_n);
+        float ah = fminf(fmaxf(qlen_to_f32(ir->ahoge_height_q), H * 0.02f), H * 0.14f);
+        for (uint32_t i = 0; i < 12; i++) {
+            float t = (float)i / 11.0f;
+            pts[i] = v3(crown_p.x + ah * 0.55f * sinf(t * (float)M_PI * 1.1f),
+                        crown_p.y + ah * sinf(t * (float)M_PI * 0.78f),
+                        crown_p.z - ah * 0.25f * t);
+            hints[i] = v3(0.0f, 0.4f, 0.9f);
+        }
+        emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.008f, H * 0.004f, 0.7f, 0.9f);
+    }
+
+    // 8. Back Mass Hairstyles (twin_tails / flowing_layered / high_ponytail / bob_cut)
+    if (ir->back_mass_style != BACKMASS_NONE) {
+        const uint32_t steps = 20;
+        Vec3 pts[20], hints[20];
+        if (ir->back_mass_style == BACKMASS_TWIN_TAILS) {
+            for (int side = -1; side <= 1; side += 2) {
+                Vec3 root_p, root_n;
+                eval_anime_head(H, 0.5f + (float)side * 0.28f, 0.62f, cap_thick * 0.95f, &root_p, &root_n);
+                float y_end = H * ir->back_mass_end_y_norm;
+                for (uint32_t i = 0; i < steps; i++) {
+                    float s = (float)i / (float)(steps - 1);
+                    Vec3 p = v3(root_p.x + (float)side * H * (0.045f * sinf(s * 2.2f) + 0.055f * s),
+                                root_p.y + H * 0.025f * sinf(s * (float)M_PI * 0.4f) - (root_p.y - y_end) * s,
+                                root_p.z - H * 0.032f * sinf(s * 1.5f));
+                    Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
+                    if (d < H * 0.015f) p = v3_add(p, v3_scale(grad, H * 0.015f - d));
+                    pts[i] = p;
+                    hints[i] = v3_norm(v3((float)side * 0.6f, 0.0f, -0.8f));
+                }
+                emit_anime_diamond_strand(mesh, hair_sub, pts, hints, steps, H * 0.034f, H * 0.020f, 0.45f, 0.72f);
+            }
+        } else {
+            uint32_t strands = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? 3 : 7;
+            float y_end = (ir->back_mass_style == BACKMASS_BOB_CUT) ? (H * 0.83f) : (H * ir->back_mass_end_y_norm);
+            for (uint32_t k = 0; k < strands; k++) {
+                float f = (strands == 1) ? 0.0f : ((float)k / (float)(strands - 1)) * 2.0f - 1.0f;
+                Vec3 root_p, root_n;
+                float u_r = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? (0.0f + f * 0.03f) : (f * 0.22f);
+                if (u_r < 0.0f) u_r += 1.0f;
+                float v_r = (ir->back_mass_style == BACKMASS_HIGH_PONYTAIL) ? 0.68f : 0.42f;
+                eval_anime_head(H, u_r, v_r, cap_thick * 0.9f, &root_p, &root_n);
+                for (uint32_t i = 0; i < steps; i++) {
+                    float s = (float)i / (float)(steps - 1);
+                    Vec3 p = v3(root_p.x + f * H * 0.035f * s,
+                                root_p.y - (root_p.y - y_end) * s,
+                                root_p.z - H * 0.030f * sinf(s * 1.6f) - H * 0.015f * s);
+                    Vec3 grad; float d = sdf_upper_body_proxy(H, p, &grad);
+                    if (d < H * 0.012f) p = v3_add(p, v3_scale(grad, H * 0.012f - d));
+                    pts[i] = p;
+                    hints[i] = v3_norm(v3(f * 0.35f, 0.0f, -1.0f));
+                }
+                emit_anime_diamond_strand(mesh, hair_sub, pts, hints, steps, H * 0.022f, H * 0.011f, 0.65f, 0.78f);
+            }
+        }
+    }
 }
 
 static void eval_wrap_seams(GarmentKind kind, float u, float* t_bot, float* t_top) {
@@ -1176,6 +1380,8 @@ static void eval_wrap_seams(GarmentKind kind, float u, float* t_bot, float* t_to
         *t_top = 0.81f - 0.035f * front;
     } else if (kind == GARMENT_PLEATED_SKIRT) {
         *t_bot = 0.02f; *t_top = 0.44f;
+    } else if (kind == GARMENT_FITTED_SHORTS) {
+        *t_bot = 0.04f; *t_top = 0.42f;
     } else {
         float dip = -0.075f * expf(-powf(sth / 0.22f, 2.0f))
                     + 0.045f * expf(-powf((fabsf(sth) - 0.45f) / 0.28f, 2.0f));
@@ -1285,6 +1491,41 @@ static void build_swallowtail_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, 
     }
 }
 
+static void build_draped_cape_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, const SemaGarmentLayer* gl) {
+    char mname[32]; snprintf(mname, sizeof(mname), "Layer%u_DrapedCape", gl->layer_idx);
+    CelSubMesh* sub = begin_submesh(mesh, mname, gl->color_hex, 0.44f, 0.04f);
+    const float H = qlen_to_f32(ir->height_q);
+    const uint32_t cols = 20, rows = 24, st = cols + 1;
+    float y_top = H * 0.82f;
+    float y_end = H * gl->target_y_norm;
+    float x_min = (gl->cape_side == 1) ? -H * 0.03f : -H * 0.14f;
+    float x_max = (gl->cape_side == -1) ? H * 0.03f :  H * 0.14f;
+
+    for (int face = 0; face < 2; face++) {
+        uint32_t base = sub->vert_count;
+        float z_off = (face == 0) ? -0.0025f : 0.0f;
+        float nz_s  = (face == 0) ? -1.0f : 1.0f;
+        for (uint32_t iv = 0; iv <= rows; iv++) {
+            float s = (float)iv / (float)rows;
+            float spread = 1.0f + 0.55f * s;
+            for (uint32_t ic = 0; ic <= cols; ic++) {
+                float u = (float)ic / (float)cols;
+                float x = ((1.0f - u) * x_min + u * x_max) * spread;
+                float y = y_top - (y_top - y_end) * s - H * 0.025f * sinf(u * (float)M_PI) * s;
+                float z = -H * (0.075f + 0.055f * sinf(s * 1.4f) + 0.035f * s) + H * 0.012f * cosf((u - 0.5f) * 3.0f) + z_off;
+                Vec3 n = v3_norm(v3(0.15f * (u - 0.5f) * nz_s, -0.1f * nz_s, nz_s));
+                push_vert(mesh, sub, v3(x, y, z), n, u, s);
+            }
+        }
+        for (uint32_t iv = 0; iv < rows; iv++)
+            for (uint32_t ic = 0; ic < cols; ic++) {
+                uint32_t a = base + iv * st + ic;
+                if (face == 0) push_quad(mesh, sub, a, a + 1, a + st + 1, a + st);
+                else           push_quad(mesh, sub, a, a + st, a + st + 1, a + 1);
+            }
+    }
+}
+
 // ----------------------------------------------------------------------------
 // 7. BINARY glTF 2.0 (.glb) EXPORTER WITH HUMANOID SKIN + JOINTS_0 + WEIGHTS_0
 // ----------------------------------------------------------------------------
@@ -1372,11 +1613,11 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
     size_t plen = strlen(path);
     bool is_vrm = (plen >= 4 && strcmp(path + plen - 4, ".vrm") == 0);
 
-    JP("{\"asset\":{\"version\":\"2.0\",\"generator\":\"CelestiaDSL Compiler v1.0 (M1-M4 Rigged)\"},");
+    JP("{\"asset\":{\"version\":\"2.0\",\"generator\":\"CelestiaDSL Compiler v1.1 (M1-M4 Rigged)\"},");
     if (is_vrm) {
-        JP("\"extensionsUsed\":[\"VRMC_vrm\",\"VRMC_materials_mtoon\"],");
+        JP("\"extensionsUsed\":[\"VRMC_vrm\",\"VRMC_materials_mtoon\",\"VRMC_springBone\"],");
         JP("\"extensions\":{\"VRMC_vrm\":{\"specVersion\":\"1.0\",\"meta\":{"
-           "\"name\":\"CelestiaCharacter\",\"version\":\"1.0\",\"authors\":[\"CelestiaDSL\"],"
+           "\"name\":\"CelestiaCharacter\",\"version\":\"1.1\",\"authors\":[\"CelestiaDSL\"],"
            "\"licenseUrl\":\"https://vrm.dev/licenses/1.0/\"},\"humanoid\":{\"humanBones\":{"
            "\"hips\":{\"node\":1},\"spine\":{\"node\":2},\"chest\":{\"node\":3},"
            "\"neck\":{\"node\":4},\"head\":{\"node\":5},"
@@ -1384,7 +1625,10 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
            "\"rightUpperArm\":{\"node\":8},\"rightLowerArm\":{\"node\":9},"
            "\"leftUpperLeg\":{\"node\":10},\"leftLowerLeg\":{\"node\":11},\"leftFoot\":{\"node\":12},"
            "\"rightUpperLeg\":{\"node\":13},\"rightLowerLeg\":{\"node\":14},\"rightFoot\":{\"node\":15}"
-           "}}}},");
+           "}}},\"VRMC_springBone\":{\"specVersion\":\"1.0\",\"colliders\":["
+           "{\"node\":5,\"shape\":{\"sphere\":{\"offset\":[0.0,0.06,0.0],\"radius\":0.11}}},"
+           "{\"node\":3,\"shape\":{\"capsule\":{\"offset\":[0.0,0.0,0.0],\"radius\":0.11,\"tail\":[0.0,0.14,0.0]}}}"
+           "],\"colliderGroups\":[{\"name\":\"BodyColliders\",\"colliders\":[0,1]}],\"springs\":[]}},");
     }
     JP("\"scene\":0,\"scenes\":[{\"name\":\"CelestiaScene\",\"nodes\":[0,1]}],");
 
@@ -1486,13 +1730,15 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: celc <input.cel> [-o <output.glb>]\n");
+        fprintf(stderr, "Usage: celc <input.cel> [-o <output.glb|output.vrm>] [--check]\n");
         return 1;
     }
     const char* in_file = argv[1];
     const char* out_file = "out/character.glb";
+    bool check_only = false;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[++i];
+        else if (strcmp(argv[i], "--check") == 0) check_only = true;
     }
 
     FILE* f = fopen(in_file, "rb");
@@ -1511,6 +1757,27 @@ int main(int argc, char** argv) {
         fprintf(stderr, "%s\n", err_msg);
         free(file_buf);
         return 1;
+    }
+
+    // Aesthetic & HoYoverse Silhouette Diagnostics
+    bool has_back_motion = ir.has_braid || (ir.back_mass_style != BACKMASS_NONE);
+    for (uint32_t i = 0; i < ir.layer_count; i++) {
+        if (ir.layers[i].kind == GARMENT_SPLIT_SWALLOWTAIL || ir.layers[i].kind == GARMENT_DRAPED_CAPE || ir.layers[i].has_physics)
+            has_back_motion = true;
+    }
+    if (!has_back_motion) {
+        fprintf(stderr, "[CEL-WARN] BackSilhouettePass: no dynamic back element (braid/back_mass/swallowtail/cape).\n");
+    }
+    if (ir.hair_color_hex == ir.hair_shadow_hex) {
+        fprintf(stderr, "[CEL-WARN] ToonContrastPass: hair color and shadow_tint are identical.\n");
+    }
+
+    if (check_only) {
+        printf("[CELESTIA v1.1 CHECK OK] \"%s\" | height=%.2fm | layers=%u | palette=%u | back_motion=%s\n",
+               ir.char_name, qlen_to_f32(ir.height_q), ir.layer_count, ir.palette_count,
+               has_back_motion ? "yes" : "no");
+        free(file_buf);
+        return 0;
     }
 
     static CelMeshSoA mesh;
@@ -1536,14 +1803,16 @@ int main(int argc, char** argv) {
 
     build_limbs_and_limbwear(&mesh, &ir, body_sub);
 
-    // 2. Head & StrandField Hair
+    // 2. Head, Anime Eyes & StrandField Hair
     build_head_and_hair_system(&mesh, &ir);
 
-    // 3. Layered Geodesic Garments + Gold Trims + Swallowtails
+    // 3. Layered Geodesic Garments + Gold Trims + Swallowtails + Draped Capes
     for (uint32_t i = 0; i < ir.layer_count; i++) {
         const SemaGarmentLayer* gl = &ir.layers[i];
         if (gl->kind == GARMENT_SPLIT_SWALLOWTAIL) {
             build_swallowtail_mesh(&mesh, &ir, gl);
+        } else if (gl->kind == GARMENT_DRAPED_CAPE) {
+            build_draped_cape_mesh(&mesh, &ir, gl);
         } else {
             char lname[32]; snprintf(lname, sizeof(lname), "Layer%u_Garment", gl->layer_idx);
             build_wrap_layer_mesh(&mesh, &ir, lname, gl,
@@ -1565,7 +1834,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    printf("[CELESTIA v1.0 OK] Compiled \"%s\" -> %s\n", ir.char_name, out_file);
+    printf("[CELESTIA v1.1 OK] Compiled \"%s\" -> %s\n", ir.char_name, out_file);
     printf("  Sub-meshes      : %u\n", mesh.submesh_count);
     printf("  Humanoid Joints : %d (SKIN + JOINTS_0 + WEIGHTS_0)\n", NUM_JOINTS);
     printf("  Total Vertices  : %u\n", mesh.total_verts);
