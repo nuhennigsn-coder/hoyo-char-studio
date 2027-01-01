@@ -114,9 +114,10 @@ pub fn load_pmx(path: impl AsRef<Path>) -> Result<Vec<Mesh>, PmxError> {
         // Edge scale -> store in vertex alpha for Inverted Hull outline thickness mask
         let edge_scale = read_f32(&mut r)?.clamp(0.0, 4.0);
 
-        // MMD/PMX uses 1 unit ≈ 0.08 m and left-handed Z; flip Z for right-handed viewport
+        // MMD/PMX uses 1 unit = 0.08 m and left-handed Z; scale to meters & flip Z for RH viewport
+        const PMX_TO_METERS: f32 = 0.08;
         let mut vert = Vertex::new(
-            Vec3::new(px, py, -pz),
+            Vec3::new(px * PMX_TO_METERS, py * PMX_TO_METERS, -pz * PMX_TO_METERS),
             Vec3::new(nx, ny, -nz),
             Vec2::new(u, v),
         );
@@ -339,6 +340,6 @@ mod tests {
         assert_eq!(meshes[0].name, "Face");
         assert_eq!(meshes[0].vertices.len(), 3);
         assert_eq!(meshes[0].indices, vec![0, 1, 2]);
-        assert_eq!(meshes[0].vertices[1].position, [0.0, 1.0, 0.0]); // flipped winding for RH coords
+        assert_eq!(meshes[0].vertices[1].position, [0.0, 0.08, 0.0]); // 0.08m scale + flipped winding
     }
 }

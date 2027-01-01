@@ -26,15 +26,15 @@ CS_INT_TO_STR = {0: "srgb", 1: "linear_8", 2: "linear_16"}
 
 def _classify_mesh_role(name: str) -> str:
     low = name.lower()
-    if "eye" in low or "iris" in low:
+    if "eye" in low or "iris" in low or any(c in name for c in ("目", "瞳", "眼")):
         return "eyes"
-    if "stocking" in low or "tight" in low or "sock" in low:
+    if "stocking" in low or "tight" in low or "sock" in low or any(c in name for c in ("足", "袜", "丝")):
         return "stockings"
-    if "head" in low or "face" in low:
+    if "head" in low or "face" in low or any(c in name for c in ("颜", "顔", "脸")):
         return "head"
-    if "hair" in low or "bang" in low or "ponytail" in low:
+    if "hair" in low or "bang" in low or "ponytail" in low or "髪" in name or ("发" in name and "发饰" not in name):
         return "hair"
-    if "body" in low or "skin" in low:
+    if "body" in low or "skin" in low or any(c in name for c in ("体", "肌")):
         return "body"
     return "cloth_or_accessory"
 

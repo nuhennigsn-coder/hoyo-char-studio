@@ -22,19 +22,41 @@ impl ShaderMode {
         }
     }
 
-    /// Classifies a mesh name into the appropriate Genshin NPR shader when in `Auto` mode.
+    /// Classifies a mesh/material name (English or official HoYoverse CJK PMX naming)
+    /// into the appropriate Genshin NPR shader when in `Auto` mode.
     pub fn resolve_for_mesh(self, mesh_name: &str) -> Self {
         if self != ShaderMode::Auto {
             return self;
         }
         let lower = mesh_name.to_ascii_lowercase();
-        if lower.contains("eye") || lower.contains("iris") {
+        if lower.contains("eye")
+            || lower.contains("iris")
+            || mesh_name.contains('目')
+            || mesh_name.contains('瞳')
+            || mesh_name.contains('眼')
+        {
             ShaderMode::EyeParallax
-        } else if lower.contains("stocking") || lower.contains("tight") || lower.contains("sock") {
+        } else if lower.contains("stocking")
+            || lower.contains("tight")
+            || lower.contains("sock")
+            || mesh_name.contains('足')
+            || mesh_name.contains('袜')
+            || mesh_name.contains('丝')
+        {
             ShaderMode::StockingFresnel
-        } else if lower.contains("face") || lower.contains("head") {
+        } else if lower.contains("face")
+            || lower.contains("head")
+            || mesh_name.contains('颜')
+            || mesh_name.contains('顔')
+            || mesh_name.contains('脸')
+        {
             ShaderMode::FaceSdf
-        } else if lower.contains("hair") || lower.contains("bang") || lower.contains("ponytail") {
+        } else if lower.contains("hair")
+            || lower.contains("bang")
+            || lower.contains("ponytail")
+            || mesh_name.contains('髪')
+            || (mesh_name.contains('发') && !mesh_name.contains("发饰"))
+        {
             ShaderMode::HairAngelRing
         } else {
             ShaderMode::RampCel
