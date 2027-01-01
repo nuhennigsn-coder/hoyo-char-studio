@@ -164,6 +164,8 @@ typedef struct {
     QUnit16     flare;
     float       target_y_norm;
     bool        has_physics;
+    bool        has_cutout;
+    QLength64   cutout_size_q;
 } SemaGarmentLayer;
 
 typedef struct {
@@ -618,7 +620,23 @@ static bool compile_cel_to_sema(const char* src, SemaCharacterIR* ir, char* err_
 
                     while (!p.err && p.cur.kind != TOK_RBRACE && p.cur.kind != TOK_EOF) {
                         Token lk = p.cur; lex_next(&p);
-                        if (t_eq(lk, "trim")) {
+                        if (t_eq(lk, "cutout")) {
+                            skip_parens(&p);
+                            p_expect(&p, TOK_COLON, "Expected ':'.");
+                            gl->has_cutout = true;
+                            gl->cutout_size_q = QLEN_ONE_CM * 5;
+                            lex_next(&p); // diamond | teardrop | keyhole
+                            if (p.cur.kind == TOK_LPAREN) {
+                                lex_next(&p);
+                                while (!p.err && p.cur.kind != TOK_RPAREN && p.cur.kind != TOK_EOF) {
+                                    Token ck = p.cur; lex_next(&p); p_expect(&p, TOK_COLON, "Expected ':'.");
+                                    if (t_eq(ck, "size")) { parse_qlength64(p.cur.ptr, p.cur.len, &gl->cutout_size_q); lex_next(&p); }
+                                    else lex_next(&p);
+                                    if (p.cur.kind == TOK_COMMA) lex_next(&p);
+                                }
+                                p_expect(&p, TOK_RPAREN, "Expected ')'.");
+                            }
+                        } else if (t_eq(lk, "trim")) {
                             skip_parens(&p);
                             p_expect(&p, TOK_COLON, "Expected ':'.");
                             gl->has_gold_trim = true;
@@ -1496,6 +1514,12 @@ static void build_wrap_layer_mesh(
         }
         for (uint32_t iv = 0; iv < rv; iv++)
             for (uint32_t iu = 0; iu < cu; iu++) {
+                if (gl->has_cutout && !is_top_trim) {
+                    float uc = ((float)iu + 0.5f) / (float)cu;
+                    float vc = ((float)iv + 0.5f) / (float)rv;
+                    float ru = 0.045f, rv_d = 0.24f;
+                    if (fabsf(uc - 0.5f) / ru + fabsf(vc - 0.58f) / rv_d < 1.0f) continue;
+                }
                 uint32_t a = base + iv * st + iu;
                 if (pass == 0) push_quad(mesh, sub, a, a + st, a + st + 1, a + 1);
                 else           push_quad(mesh, sub, a, a + 1, a + st + 1, a + st);
@@ -1520,6 +1544,37 @@ static void build_wrap_layer_mesh(
             if (edge == 0) push_quad(mesh, sub, a, a + 1, a + 3, a + 2);
             else           push_quad(mesh, sub, a, a + 2, a + 3, a + 1);
         }
+    }
+}
+
+static void build_cutout_bezel_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, const SemaGarmentLayer* gl) {
+    char bname[32]; snprintf(bname, sizeof(bname), "Layer%u_CutoutTrim", gl->layer_idx);
+    uint32_t col = gl->has_gold_trim ? gl->trim_color_hex : 0xF4C465u;
+    CelSubMesh* sub = begin_submesh(mesh, bname, col, 0.22f, 0.88f);
+    float off = qlen_to_f32(gl->base_offset_q + gl->thickness_q) + 0.0008f;
+
+    // 4-corner mitered diamond ring in (u, v) around sternum (0.5, 0.58)
+    static const float du[4] = {  0.0f,  1.0f,  0.0f, -1.0f };
+    static const float dv[4] = {  1.0f,  0.0f, -1.0f,  0.0f };
+    float ru_in = 0.042f, rv_in = 0.22f;
+    float ru_out = 0.052f, rv_out = 0.27f;
+
+    uint32_t base = sub->vert_count;
+    for (int k = 0; k < 4; k++) {
+        float ui = 0.5f + du[k] * ru_in,  vi = 0.58f + dv[k] * rv_in;
+        float uo = 0.5f + du[k] * ru_out, vo = 0.58f + dv[k] * rv_out;
+        float tbi, tti, tbo, tto;
+        eval_wrap_seams(gl->kind, ui, &tbi, &tti);
+        eval_wrap_seams(gl->kind, uo, &tbo, &tto);
+        Vec3 pi, ni, po, no;
+        eval_torso(ir, ui, (1.0f - vi) * tbi + vi * tti, off, &pi, &ni);
+        eval_torso(ir, uo, (1.0f - vo) * tbo + vo * tto, off, &po, &no);
+        push_vert(mesh, sub, pi, ni, (float)k / 4.0f, 0.0f);
+        push_vert(mesh, sub, po, no, (float)k / 4.0f, 1.0f);
+    }
+    for (int k = 0; k < 4; k++) {
+        int kn = (k + 1) % 4;
+        push_quad(mesh, sub, base + k * 2, base + k * 2 + 1, base + kn * 2 + 1, base + kn * 2);
     }
 }
 
@@ -1903,6 +1958,9 @@ int main(int argc, char** argv) {
                                       gl->base_offset_q + (QLEN_ONE_MM * 8) / 10,
                                       gl->thickness_q + (QLEN_ONE_MM * 4) / 10,
                                       gl->trim_color_hex, 0.22f, 0.88f, true);
+            }
+            if (gl->has_cutout) {
+                build_cutout_bezel_mesh(&mesh, &ir, gl);
             }
         }
     }
