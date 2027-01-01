@@ -18,7 +18,9 @@ sys.path.insert(0, str(REPO_ROOT / "python" / "ai_agent"))
 sys.path.insert(0, str(REPO_ROOT / "python" / "vtex"))
 sys.path.insert(0, str(REPO_ROOT / "python" / "creator"))
 
+from bake_maps import bake_vtex_maps
 from create_character import ARCHETYPE_HEIGHTS, GENSHIN_PALETTES, create_character
+from director import direct_character
 from hcs_agent import apply_plan, describe_vlad, merge_vlads
 from lipsync import generate_lipsync
 from style_extractor import extract_style_dna
@@ -252,6 +254,32 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vtex_bake_maps",
+        "description": "Bake Curvature (ridge/crease) and Inverted Hull Outline Thickness Mask PNGs directly into a .vtex folder.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["vlad_path", "out_vtex_dir"],
+            "properties": {
+                "vlad_path": {"type": "string"},
+                "out_vtex_dir": {"type": "string"},
+                "size": {"type": "integer", "default": 256},
+            },
+        },
+    },
+    {
+        "name": "vlad_direct_character",
+        "description": "1-Prompt AI Character Director: parses a natural-language description, assembles modular .vlad parts, bakes .vtex maps, runs Rust focal-budget + 6-pose stress QA, exports an auto-rigged 21-bone .vrm, and audits with Blood.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["prompt", "out_dir"],
+            "properties": {
+                "prompt": {"type": "string"},
+                "out_dir": {"type": "string"},
+                "name": {"type": "string", "default": "Directed_Hero"},
+            },
+        },
+    },
 ]
 
 
@@ -395,6 +423,18 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             check=True,
         )
         return {"status": "OK", "output": proc.stdout.strip(), "out_vrm": args["out_vrm"]}
+    if name == "vtex_bake_maps":
+        return bake_vtex_maps(
+            Path(args["vlad_path"]),
+            Path(args["out_vtex_dir"]),
+            size=int(args.get("size", 256)),
+        )
+    if name == "vlad_direct_character":
+        return direct_character(
+            args["prompt"],
+            Path(args["out_dir"]),
+            name=args.get("name", "Directed_Hero"),
+        )
     raise ValueError(f"Unknown tool: {name}")
 
 
