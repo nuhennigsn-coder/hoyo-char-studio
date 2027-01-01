@@ -182,23 +182,23 @@ pub fn load_pgm16_as_rgba8(path: impl AsRef<Path>) -> Option<(u32, u32, Vec<u8>)
     Some((w, h, rgba))
 }
 
-/// Generates a default HoYoverse-calibrated 256×1 Shadow Ramp (cool shadow -> warm SSS -> lit).
+/// Generates a default HoYoverse-calibrated 256×1 3-Band Shadow Ramp (cool mauve shadow -> warm peach SSS -> soft lit).
 pub fn default_shadow_ramp_rgba8() -> (u32, u32, Vec<u8>) {
     let w = 256u32;
     let mut data = Vec::with_capacity((w * 4) as usize);
     for x in 0..w {
         let t = x as f32 / (w - 1) as f32;
-        let (r, g, b) = if t < 0.42 {
-            // Deep cool shadow
-            (0.05, 0.04, 0.08)
-        } else if t < 0.56 {
-            // Warm SSS terminator transition
-            let k = (t - 0.42) / 0.14;
-            (0.05 + k * 0.92, 0.04 + k * 0.72, 0.08 + k * 0.68)
+        let (r, g, b) = if t < 0.38 {
+            // Luminous cool-mauve deep shadow
+            (0.18, 0.14, 0.24)
+        } else if t < 0.54 {
+            // Warm peach/rose SSS terminator band
+            let k = (t - 0.38) / 0.16;
+            (0.18 + k * 0.78, 0.14 + k * 0.56, 0.24 + k * 0.44)
         } else {
-            // Lit cel plateau
-            let k = ((t - 0.56) / 0.12).min(1.0);
-            (0.97 + k * 0.03, 0.76 + k * 0.24, 0.76 + k * 0.24)
+            // Smooth transition into clean porcelain lit plateau
+            let k = ((t - 0.54) / 0.16).min(1.0);
+            (0.96 + k * 0.04, 0.70 + k * 0.30, 0.68 + k * 0.32)
         };
         data.push((r * 255.0).round() as u8);
         data.push((g * 255.0).round() as u8);
