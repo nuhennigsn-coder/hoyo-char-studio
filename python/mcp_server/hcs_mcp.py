@@ -16,7 +16,9 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "python" / "ai_agent"))
 sys.path.insert(0, str(REPO_ROOT / "python" / "vtex"))
+sys.path.insert(0, str(REPO_ROOT / "python" / "creator"))
 
+from create_character import ARCHETYPE_HEIGHTS, GENSHIN_PALETTES, create_character
 from hcs_agent import apply_plan, describe_vlad
 from vtex_tool import cmd_pack, cmd_set_tier, cmd_unpack
 
@@ -122,6 +124,21 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_create_character",
+        "description": "1-Click Genshin/HoYoverse character creator: builds a canonical .vlad starter (or clones a base .vlad), applies an element palette, bakes a 16-bit Face SDF in Blood, and runs vlad-audit.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["name", "out_path"],
+            "properties": {
+                "name": {"type": "string"},
+                "out_path": {"type": "string"},
+                "archetype": {"type": "string", "enum": list(ARCHETYPE_HEIGHTS.keys()), "default": "tall_female"},
+                "palette": {"type": "string", "enum": list(GENSHIN_PALETTES.keys()), "default": "sakura_pastel"},
+                "base_vlad": {"type": "string"},
+            },
+        },
+    },
 ]
 
 
@@ -181,6 +198,15 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             check=True,
         )
         return {"output": proc.stdout.strip(), "out_dir": args["out_dir"]}
+    if name == "vlad_create_character":
+        base = Path(args["base_vlad"]) if args.get("base_vlad") else None
+        return create_character(
+            name=args["name"],
+            out_path=Path(args["out_path"]),
+            archetype=args.get("archetype", "tall_female"),
+            palette_name=args.get("palette", "sakura_pastel"),
+            base_vlad=base,
+        )
     raise ValueError(f"Unknown tool: {name}")
 
 
