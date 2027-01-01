@@ -1730,25 +1730,29 @@ static void build_draped_cape_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir, 
     char mname[32]; snprintf(mname, sizeof(mname), "Layer%u_DrapedCape", gl->layer_idx);
     CelSubMesh* sub = begin_submesh(mesh, mname, gl->color_hex, 0.44f, 0.04f);
     const float H = qlen_to_f32(ir->height_q);
-    const uint32_t cols = 20, rows = 24, st = cols + 1;
-    float y_top = H * 0.82f;
+    const uint32_t cols = 24, rows = 26, st = cols + 1;
+    float y_top = H * 0.812f;
     float y_end = H * gl->target_y_norm;
-    float x_min = (gl->cape_side == 1) ? -H * 0.03f : -H * 0.14f;
-    float x_max = (gl->cape_side == -1) ? H * 0.03f :  H * 0.14f;
+    float x_min = (gl->cape_side == 1) ? -H * 0.015f : -H * 0.115f;
+    float x_max = (gl->cape_side == -1) ? H * 0.015f :  H * 0.115f;
 
     for (int face = 0; face < 2; face++) {
         uint32_t base = sub->vert_count;
-        float z_off = (face == 0) ? -0.0025f : 0.0f;
+        float z_off = (face == 0) ? -0.0022f : 0.0f;
         float nz_s  = (face == 0) ? -1.0f : 1.0f;
         for (uint32_t iv = 0; iv <= rows; iv++) {
             float s = (float)iv / (float)rows;
-            float spread = 1.0f + 0.55f * s;
+            float spread = 1.0f + 0.62f * powf(s, 1.15f);
             for (uint32_t ic = 0; ic <= cols; ic++) {
                 float u = (float)ic / (float)cols;
                 float x = ((1.0f - u) * x_min + u * x_max) * spread;
-                float y = y_top - (y_top - y_end) * s - H * 0.025f * sinf(u * (float)M_PI) * s;
-                float z = -H * (0.075f + 0.055f * sinf(s * 1.4f) + 0.035f * s) + H * 0.012f * cosf((u - 0.5f) * 3.0f) + z_off;
-                Vec3 n = v3_norm(v3(0.15f * (u - 0.5f) * nz_s, -0.1f * nz_s, nz_s));
+                // Gentle scalloped hem + organic drape over back/glute curve
+                float hem_dip = H * 0.022f * sinf(u * (float)M_PI) * s;
+                float y = y_top - (y_top - y_end) * s - hem_dip;
+                float folds = H * 0.009f * sinf(u * 4.0f * (float)M_PI) * smoothstepf(0.15f, 1.0f, s);
+                float back_arch = -H * (0.048f + 0.048f * smoothstepf(0.0f, 0.45f, s) + 0.032f * s);
+                float z = back_arch + folds + z_off;
+                Vec3 n = v3_norm(v3(0.20f * (u - 0.5f) * nz_s, -0.08f * nz_s, nz_s));
                 push_vert(mesh, sub, v3(x, y, z), n, u, s);
             }
         }
@@ -1865,6 +1869,12 @@ static bool write_glb_binary(const CelMeshSoA* mesh, const char* path) {
            "\"rightUpperArm\":{\"node\":9},\"rightLowerArm\":{\"node\":10},\"rightHand\":{\"node\":11},"
            "\"leftUpperLeg\":{\"node\":12},\"leftLowerLeg\":{\"node\":13},\"leftFoot\":{\"node\":14},"
            "\"rightUpperLeg\":{\"node\":15},\"rightLowerLeg\":{\"node\":16},\"rightFoot\":{\"node\":17}"
+           "}},\"expressions\":{\"preset\":{"
+           "\"happy\":{\"isBinary\":false,\"morphTargetBinds\":[]},"
+           "\"blink\":{\"isBinary\":false,\"morphTargetBinds\":[]},"
+           "\"aa\":{\"isBinary\":false,\"morphTargetBinds\":[]},"
+           "\"ih\":{\"isBinary\":false,\"morphTargetBinds\":[]},"
+           "\"ou\":{\"isBinary\":false,\"morphTargetBinds\":[]}"
            "}}},\"VRMC_springBone\":{\"specVersion\":\"1.0\",\"colliders\":["
            "{\"node\":5,\"shape\":{\"sphere\":{\"offset\":[0.0,0.06,0.0],\"radius\":0.11}}},"
            "{\"node\":3,\"shape\":{\"capsule\":{\"offset\":[0.0,0.0,0.0],\"radius\":0.11,\"tail\":[0.0,0.14,0.0]}}}"
