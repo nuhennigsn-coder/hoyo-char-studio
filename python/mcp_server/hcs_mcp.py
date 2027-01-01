@@ -456,7 +456,7 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             name=args.get("name", "Directed_Hero"),
         )
     if name == "vlad_sculpt_body":
-        in_p = Path(args["in_vlad"]) if args.get("in_vlad") else (REPO_ROOT / "assets/library/bodies/body_real_anime_base.vlad")
+        in_p = Path(args["in_vlad"]) if args.get("in_vlad") else (REPO_ROOT / "assets/library/bodies/body_real_anime_lod0.vlad")
         return sculpt_organic_body(
             in_p,
             Path(args["out_vlad"]),

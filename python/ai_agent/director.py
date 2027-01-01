@@ -89,8 +89,8 @@ def direct_character(prompt: str, out_dir: Path, name: str = "Directed_Hero") ->
     vrm_path = out_dir / f"{name}.vrm"
     vtex_dir = out_dir / f"{name}.vtex"
 
-    # 1. Organically sculpt real 18-zone anime base body (with 2AM S-curve & cleavage/glute shaping)
-    real_base = ROOT / "assets/library/bodies/body_real_anime_base.vlad"
+    # 1. Organically sculpt real 18-zone game-ready LOD0 anime base body (32k tris, Blood PASS)
+    real_base = ROOT / "assets/library/bodies/body_real_anime_lod0.vlad"
     sculpt_res = sculpt_organic_body(
         real_base,
         vlad_path,
