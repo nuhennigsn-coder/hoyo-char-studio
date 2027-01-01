@@ -246,7 +246,7 @@ static uint32_t sema_lookup_palette(const SemaCharacterIR* ir, const char* name,
 }
 
 static float resolve_landmark_y(const char* s, size_t len) {
-    if (len == 13 && memcmp(s, "eyebrow_level", 13) == 0) return 0.922f;
+    if (len == 13 && memcmp(s, "eyebrow_level", 13) == 0) return 0.942f;
     if (len == 10 && memcmp(s, "chin_level", 10) == 0)    return 0.868f;
     if (len == 10 && memcmp(s, "collarbone", 10) == 0)    return 0.815f;
     if (len == 9  && memcmp(s, "mid_chest", 9) == 0)      return 0.735f;
@@ -938,15 +938,15 @@ static void eval_torso(const SemaCharacterIR* ir, float u, float t, float off_m,
     const float th = (u - 0.5f) * 2.0f * (float)M_PI;
     const float sth = sinf(th), cth = cosf(th);
 
-    float rx_hip   = 0.106f * H * gaussf(t, 0.18f, 0.18f);
+    float rx_hip   = 0.034f * H * gaussf(t, 0.16f, 0.16f);
     float rx_waist = 0.056f * H;
-    float rx_rib   = 0.080f * H * smoothstepf(0.40f, 0.78f, t) * (1.0f - smoothstepf(0.84f, 0.96f, t));
-    float rx_neck  = 0.029f * H;
+    float rx_rib   = 0.022f * H * smoothstepf(0.45f, 0.78f, t) * (1.0f - smoothstepf(0.84f, 0.96f, t));
+    float rx_neck  = 0.024f * H;
 
-    float rz_hip   = 0.080f * H * gaussf(t, 0.16f, 0.19f);
-    float rz_waist = 0.046f * H;
-    float rz_rib   = 0.062f * H * smoothstepf(0.40f, 0.76f, t) * (1.0f - smoothstepf(0.83f, 0.96f, t));
-    float rz_neck  = 0.029f * H;
+    float rz_hip   = 0.024f * H * gaussf(t, 0.15f, 0.16f);
+    float rz_waist = 0.042f * H;
+    float rz_rib   = 0.016f * H * smoothstepf(0.45f, 0.76f, t) * (1.0f - smoothstepf(0.83f, 0.96f, t));
+    float rz_neck  = 0.024f * H;
 
     float nb = smoothstepf(0.86f, 0.97f, t);
     float rx = (1.0f - nb) * (rx_waist + rx_hip + rx_rib) + nb * rx_neck;
@@ -1073,15 +1073,15 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
     // --- 2. Anime Legs + Feet (Left & Right, contiguous in Body_AnimeSkin) ---
     for (int side = -1; side <= 1; side += 2) {
         uint32_t base = body_sub->vert_count;
-        float x_hip = (float)side * H * 0.056f;
+        float x_hip = (float)side * H * 0.046f;
         for (uint32_t iv = 0; iv <= 30; iv++) {
-            float t = (float)iv / 30.0f; // 0=sole (0.0), 0.1=ankle, 0.52=knee, 1.0=hip (0.49H)
+            float t = (float)iv / 30.0f;
             float y = H * (0.01f + t * 0.48f);
-            float r_thigh = H * 0.054f * smoothstepf(0.45f, 1.0f, t);
-            float r_calf  = H * 0.036f * gaussf(t, 0.34f, 0.16f);
-            float r_ankle = H * 0.022f;
+            float r_thigh = H * 0.028f * smoothstepf(0.42f, 1.0f, t);
+            float r_calf  = H * 0.012f * gaussf(t, 0.34f, 0.15f);
+            float r_ankle = H * 0.017f;
             float r = r_ankle + r_thigh + r_calf;
-            float z_foot = (t < 0.08f) ? H * 0.045f * (1.0f - t / 0.08f) : 0.0f;
+            float z_foot = (t < 0.08f) ? H * 0.042f * (1.0f - t / 0.08f) : 0.0f;
 
             for (uint32_t iu = 0; iu <= seg_u; iu++) {
                 float u = (float)iu / (float)seg_u;
@@ -1110,7 +1110,7 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
             for (uint32_t iv = 0; iv <= 18; iv++) {
                 float t = (float)iv / 18.0f;
                 float x = x0 + (x1 - x0) * t;
-                float puff = H * (0.028f + 0.014f * sinf(t * (float)M_PI) + 0.022f * powf(t, 2.5f));
+                float puff = H * (0.024f + 0.012f * sinf(t * (float)M_PI) + 0.020f * powf(t, 2.5f));
                 float y_c = H * 0.798f - H * 0.005f * t;
                 for (uint32_t iu = 0; iu <= seg_u; iu++) {
                     float u = (float)iu / (float)seg_u;
@@ -1135,13 +1135,13 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
         CelSubMesh* boot = begin_submesh(mesh, "Footwear_HeeledBoots", ir->boots_color_hex, 0.45f, 0.08f);
         for (int side = -1; side <= 1; side += 2) {
             uint32_t base = boot->vert_count;
-            float x_hip = (float)side * H * 0.056f;
+            float x_hip = (float)side * H * 0.046f;
             for (uint32_t iv = 0; iv <= 18; iv++) {
-                float t = (float)iv / 18.0f; // 0..1 from sole to boot cuff
+                float t = (float)iv / 18.0f;
                 float t_leg = t * ir->boots_height_norm;
                 float y = H * (0.005f + t_leg * 0.48f);
-                float r = H * (0.026f + 0.016f * gaussf(t_leg, 0.34f, 0.16f) + 0.004f * t);
-                float z_toe = (t < 0.18f) ? H * 0.052f * (1.0f - t / 0.18f) : 0.0f;
+                float r = H * (0.021f + 0.013f * gaussf(t_leg, 0.34f, 0.15f) + 0.003f * t);
+                float z_toe = (t < 0.18f) ? H * 0.048f * (1.0f - t / 0.18f) : 0.0f;
                 for (uint32_t iu = 0; iu <= seg_u; iu++) {
                     float u = (float)iu / (float)seg_u;
                     float th = u * 2.0f * (float)M_PI;
@@ -1165,11 +1165,11 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
         CelSubMesh* stk = begin_submesh(mesh, "Legwear_Stockings", ir->stockings_color_hex, 0.55f, 0.02f);
         for (int side = -1; side <= 1; side += 2) {
             uint32_t base = stk->vert_count;
-            float x_hip = (float)side * H * 0.056f;
+            float x_hip = (float)side * H * 0.046f;
             for (uint32_t iv = 0; iv <= 22; iv++) {
-                float t = 0.06f + ((float)iv / 22.0f) * 0.72f; // ankle to upper thigh
+                float t = 0.06f + ((float)iv / 22.0f) * 0.72f;
                 float y = H * (0.01f + t * 0.48f);
-                float r = H * (0.0235f + 0.0545f * smoothstepf(0.45f, 1.0f, t) + 0.0365f * gaussf(t, 0.34f, 0.16f));
+                float r = H * (0.0185f + 0.0285f * smoothstepf(0.42f, 1.0f, t) + 0.0125f * gaussf(t, 0.34f, 0.15f));
                 for (uint32_t iu = 0; iu <= seg_u; iu++) {
                     float u = (float)iu / (float)seg_u;
                     float th = u * 2.0f * (float)M_PI;
@@ -1382,24 +1382,16 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
-    // 6. Desafío 06: Full 3D Anime Face (Sclera, Concave Iris, Pupil, Highlight, 3D Eyelashes, Eyebrows, Mouth)
+    // 6. Desafío 06: Full 3D Anime Face (contiguous sub-meshes: Sclera, Iris, Pupil, Highlight, Lashes, Brows, Mouth)
     {
-        CelSubMesh* scl  = begin_submesh(mesh, "Face_EyeSclera",    0xFFFFFFu, 0.15f, 0.0f);
-        CelSubMesh* irs  = begin_submesh(mesh, "Face_EyeIris",      ir->iris_color_hex, 0.10f, 0.05f);
-        CelSubMesh* pup  = begin_submesh(mesh, "Face_EyePupil",     0x141622u, 0.08f, 0.0f);
-        CelSubMesh* hlt  = begin_submesh(mesh, "Face_EyeHighlight", 0xFFFFFFu, 0.05f, 0.0f);
-        CelSubMesh* lash = begin_submesh(mesh, "Face_Eyelashes",    0x1C1820u, 0.35f, 0.0f);
-        CelSubMesh* brow = begin_submesh(mesh, "Face_Eyebrows",     ir->hair_shadow_hex, 0.45f, 0.0f);
-        CelSubMesh* mth  = begin_submesh(mesh, "Face_Mouth",        0xD97878u, 0.40f, 0.0f);
-
         const uint32_t segs = 14;
-        for (int side = -1; side <= 1; side += 2) {
-            Vec3 ep, en;
-            eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0018f, &ep, &en);
-            float ew = H * 0.0138f, eh = H * (ir->eyes_sharp ? 0.0108f : 0.0132f);
-            float slant = ir->eyes_sharp ? ((float)side * 0.0022f * H) : 0.0f;
+        float ew = H * 0.0138f, eh = H * (ir->eyes_sharp ? 0.0108f : 0.0132f);
 
-            // Sclera
+        // 6a. Sclera
+        CelSubMesh* scl = begin_submesh(mesh, "Face_EyeSclera", 0xFFFFFFu, 0.15f, 0.0f);
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
+            float slant = ir->eyes_sharp ? ((float)side * 0.0020f * H) : 0.0f;
             uint32_t sc = push_vert(mesh, scl, ep, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= segs; i++) {
                 float a = (float)i / (float)segs * 2.0f * (float)M_PI;
@@ -1407,66 +1399,83 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 push_vert(mesh, scl, p, en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
             }
             for (uint32_t i = 0; i < segs; i++) push_tri(mesh, scl, sc, sc + 1 + i, sc + 2 + i);
+        }
 
-            // Concave Iris (center slightly recessed inward for authentic anime profile)
-            Vec3 ip_c = v3_add(ep, v3_scale(en, H * 0.0005f));
-            Vec3 ip_r = v3_add(ep, v3_scale(en, H * 0.0011f));
+        // 6b. Concave Iris
+        CelSubMesh* irs = begin_submesh(mesh, "Face_EyeIris", ir->iris_color_hex, 0.10f, 0.05f);
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
+            Vec3 ip_c = v3_add(ep, v3_scale(en, H * 0.0006f));
+            Vec3 ip_r = v3_add(ep, v3_scale(en, H * 0.0012f));
             float iw = ew * 0.62f, ih = eh * 0.78f;
             uint32_t ic = push_vert(mesh, irs, ip_c, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= segs; i++) {
                 float a = (float)i / (float)segs * 2.0f * (float)M_PI;
-                Vec3 p = v3_add(ip_r, v3(iw * cosf(a), ih * sinf(a), 0.0f));
-                push_vert(mesh, irs, p, en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
+                push_vert(mesh, irs, v3_add(ip_r, v3(iw * cosf(a), ih * sinf(a), 0.0f)), en, 0.5f, 0.5f);
             }
             for (uint32_t i = 0; i < segs; i++) push_tri(mesh, irs, ic, ic + 1 + i, ic + 2 + i);
+        }
 
-            // Dark Pupil
-            Vec3 pp = v3_add(ep, v3_scale(en, H * 0.0013f));
-            float pw = iw * 0.42f, ph = ih * 0.46f;
+        // 6c. Dark Pupil
+        CelSubMesh* pup = begin_submesh(mesh, "Face_EyePupil", 0x141622u, 0.08f, 0.0f);
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
+            Vec3 pp = v3_add(ep, v3_scale(en, H * 0.0016f));
+            float pw = ew * 0.28f, ph = eh * 0.36f;
             uint32_t pc = push_vert(mesh, pup, pp, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= 10; i++) {
                 float a = (float)i / 10.0f * 2.0f * (float)M_PI;
                 push_vert(mesh, pup, v3_add(pp, v3(pw * cosf(a), ph * sinf(a), 0.0f)), en, 0.5f, 0.5f);
             }
             for (uint32_t i = 0; i < 10; i++) push_tri(mesh, pup, pc, pc + 1 + i, pc + 2 + i);
+        }
 
-            // White Specular Catchlight (upper-left of each iris)
-            Vec3 hp = v3_add(pp, v3(-iw * 0.35f, ih * 0.38f, H * 0.0005f));
-            float hr = iw * 0.24f;
+        // 6d. White Specular Catchlight
+        CelSubMesh* hlt = begin_submesh(mesh, "Face_EyeHighlight", 0xFFFFFFu, 0.05f, 0.0f);
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
+            Vec3 hp = v3_add(ep, v3(-ew * 0.22f, eh * 0.28f, H * 0.0022f));
+            float hr = ew * 0.16f;
             uint32_t hc = push_vert(mesh, hlt, hp, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= 8; i++) {
                 float a = (float)i / 8.0f * 2.0f * (float)M_PI;
                 push_vert(mesh, hlt, v3_add(hp, v3(hr * cosf(a), hr * sinf(a), 0.0f)), en, 0.5f, 0.5f);
             }
             for (uint32_t i = 0; i < 8; i++) push_tri(mesh, hlt, hc, hc + 1 + i, hc + 2 + i);
+        }
 
-            // 3D Thick Upper Eyelash Ribbon
+        // 6e. 3D Thick Upper Eyelashes
+        CelSubMesh* lash = begin_submesh(mesh, "Face_Eyelashes", 0x1C1820u, 0.35f, 0.0f);
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 ep, en; eval_anime_head(H, 0.5f + (float)side * 0.055f, 0.47f, H * 0.0022f, &ep, &en);
+            float slant = ir->eyes_sharp ? ((float)side * 0.0020f * H) : 0.0f;
             uint32_t lb = lash->vert_count;
             for (uint32_t i = 0; i <= 8; i++) {
-                float t = (float)i / 8.0f; // 0=inner, 1=outer wing
+                float t = (float)i / 8.0f;
                 float a = (float)M_PI * (0.12f + 0.76f * t);
                 float lx = (float)side * (ew * 1.12f) * (-cosf(a));
                 float ly = eh * 0.96f * sinf(a) + slant * (-cosf(a));
                 float thick = H * (0.0022f + 0.0020f * t);
-                Vec3 p0 = v3_add(ep, v3(lx, ly, H * 0.0018f));
-                Vec3 p1 = v3_add(ep, v3(lx, ly + thick, H * 0.0022f));
-                push_vert(mesh, lash, p0, en, t, 0.0f);
-                push_vert(mesh, lash, p1, en, t, 1.0f);
+                push_vert(mesh, lash, v3_add(ep, v3(lx, ly, H * 0.0022f)), en, t, 0.0f);
+                push_vert(mesh, lash, v3_add(ep, v3(lx, ly + thick, H * 0.0026f)), en, t, 1.0f);
             }
             for (uint32_t i = 0; i < 8; i++) {
                 uint32_t a = lb + i * 2;
                 push_quad(mesh, lash, a, a + 1, a + 3, a + 2);
             }
+        }
 
-            // Floating Anime Eyebrow Ribbon
-            Vec3 bp, bn;
-            eval_anime_head(H, 0.5f + (float)side * 0.056f, 0.56f, H * 0.0032f, &bp, &bn);
+        // 6f. Floating Anime Eyebrows
+        CelSubMesh* brow = begin_submesh(mesh, "Face_Eyebrows", ir->hair_shadow_hex, 0.45f, 0.0f);
+        for (int side = -1; side <= 1; side += 2) {
+            Vec3 bp, bn; eval_anime_head(H, 0.5f + (float)side * 0.056f, 0.56f, H * 0.0036f, &bp, &bn);
+            float slant = ir->eyes_sharp ? ((float)side * 0.0020f * H) : 0.0f;
             uint32_t bb = brow->vert_count;
             for (uint32_t i = 0; i <= 6; i++) {
                 float t = (float)i / 6.0f;
-                float bx = (float)side * ((t - 0.5f) * ew * 2.1f);
-                float by = H * 0.003f * sinf(t * (float)M_PI) + slant * (t - 0.5f);
-                float bt = H * (0.0020f * (1.0f - 0.35f * t));
+                float bx = (float)side * ((t - 0.5f) * ew * 2.0f);
+                float by = H * 0.0028f * sinf(t * (float)M_PI) + slant * (t - 0.5f);
+                float bt = H * (0.0018f * (1.0f - 0.35f * t));
                 push_vert(mesh, brow, v3_add(bp, v3(bx, by, 0.0f)), bn, t, 0.0f);
                 push_vert(mesh, brow, v3_add(bp, v3(bx, by + bt, 0.0f)), bn, t, 1.0f);
             }
@@ -1476,16 +1485,16 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             }
         }
 
-        // Stylized Anime Mouth (soft gentle smile curve)
-        Vec3 mp, mn;
-        eval_anime_head(H, 0.5f, 0.28f, H * 0.0020f, &mp, &mn);
+        // 6g. Stylized Anime Mouth
+        CelSubMesh* mth = begin_submesh(mesh, "Face_Mouth", 0xD97878u, 0.40f, 0.0f);
+        Vec3 mp, mn; eval_anime_head(H, 0.5f, 0.28f, H * 0.0024f, &mp, &mn);
         uint32_t mb = mth->vert_count;
         for (uint32_t i = 0; i <= 8; i++) {
             float t = (float)i / 8.0f;
             float u_m = (t - 0.5f) * 2.0f;
-            float mx = u_m * H * 0.0115f;
+            float mx = u_m * H * 0.0110f;
             float my = H * 0.0018f * u_m * u_m;
-            float mt = H * (0.0018f * (1.0f - 0.4f * fabsf(u_m)));
+            float mt = H * (0.0016f * (1.0f - 0.4f * fabsf(u_m)));
             push_vert(mesh, mth, v3_add(mp, v3(mx, my - mt, 0.0f)), mn, t, 0.0f);
             push_vert(mesh, mth, v3_add(mp, v3(mx, my + mt, 0.0f)), mn, t, 1.0f);
         }
