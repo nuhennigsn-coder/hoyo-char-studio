@@ -8,5 +8,6 @@ license.workspace = true
 hcs-core = { path = "../hcs-core" }
 bytemuck.workspace = true
 glam.workspace = true
+image.workspace = true
 wgpu.workspace = true
 thiserror.workspace = true

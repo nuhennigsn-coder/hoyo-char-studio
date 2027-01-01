@@ -69,10 +69,15 @@ pub struct GpuMesh {
     pub vertex_buffer: wgpu::Buffer,
     pub index_buffer: wgpu::Buffer,
     pub index_count: u32,
+    pub albedo_bind_group: Option<wgpu::BindGroup>,
 }
 
 impl GpuMesh {
-    pub fn from_mesh(device: &wgpu::Device, mesh: &Mesh) -> Self {
+    pub fn from_mesh(
+        device: &wgpu::Device,
+        mesh: &Mesh,
+        albedo_bind_group: Option<wgpu::BindGroup>,
+    ) -> Self {
         let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some(&format!("vb_{}", mesh.name)),
             contents: bytemuck::cast_slice(&mesh.vertices),
@@ -88,8 +93,17 @@ impl GpuMesh {
             vertex_buffer,
             index_buffer,
             index_count: mesh.indices.len() as u32,
+            albedo_bind_group,
         }
     }
+}
+
+/// Decodes raw PNG bytes (e.g. from a `.vlad` `TXTR` chunk) into RGBA8 pixels.
+pub fn decode_png_rgba8(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?;
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    Some((w, h, rgba.into_raw()))
 }
 
 pub fn vertex_buffer_layout() -> wgpu::VertexBufferLayout<'static> {
@@ -222,6 +236,8 @@ pub struct NprRenderer {
     camera_buffer: wgpu::Buffer,
     npr_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    albedo_bgl: wgpu::BindGroupLayout,
+    default_albedo_bg: wgpu::BindGroup,
     depth_view: wgpu::TextureView,
 }
 
@@ -234,7 +250,7 @@ impl NprRenderer {
         color_format: wgpu::TextureFormat,
         width: u32,
         height: u32,
-        face_sdf_pgm: Option<&Path>,
+        face_sdf_rgba: Option<(u32, u32, Vec<u8>)>,
     ) -> Self {
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("camera_uniform"),
@@ -247,10 +263,9 @@ impl NprRenderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
 
-        let (sdf_w, sdf_h, sdf_rgba) = face_sdf_pgm
-            .and_then(load_pgm16_as_rgba8)
-            .unwrap_or_else(default_face_sdf_rgba8);
-        let face_sdf_view = upload_rgba8_texture(device, queue, "face_sdf_tex", sdf_w, sdf_h, &sdf_rgba);
+        let (sdf_w, sdf_h, sdf_rgba) = face_sdf_rgba.unwrap_or_else(default_face_sdf_rgba8);
+        let face_sdf_view =
+            upload_rgba8_texture(device, queue, "face_sdf_tex", sdf_w, sdf_h, &sdf_rgba);
 
         let (ramp_w, ramp_h, ramp_rgba) = default_shadow_ramp_rgba8();
         let shadow_ramp_view =
@@ -317,6 +332,37 @@ impl NprRenderer {
             ],
         });
 
+        let albedo_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("albedo_bgl"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                },
+                count: None,
+            }],
+        });
+
+        let white_view = upload_rgba8_texture(
+            device,
+            queue,
+            "default_white_albedo",
+            1,
+            1,
+            &[255, 255, 255, 255],
+        );
+        let default_albedo_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("default_albedo_bg"),
+            layout: &albedo_bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&white_view),
+            }],
+        });
+
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("npr_bg"),
             layout: &bind_group_layout,
@@ -344,15 +390,21 @@ impl NprRenderer {
             ],
         });
 
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("npr_pipeline_layout"),
-            bind_group_layouts: &[&bind_group_layout],
+        let main_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("npr_main_pipeline_layout"),
+            bind_group_layouts: &[&bind_group_layout, &albedo_bgl],
             push_constant_ranges: &[],
         });
+        let outline_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("npr_outline_pipeline_layout"),
+                bind_group_layouts: &[&bind_group_layout],
+                push_constant_ranges: &[],
+            });
 
         let ramp_cel_pipeline = create_pipeline(
             device,
-            &pipeline_layout,
+            &main_pipeline_layout,
             "ramp_cel",
             RAMP_CEL_WGSL,
             color_format,
@@ -360,7 +412,7 @@ impl NprRenderer {
         );
         let face_sdf_pipeline = create_pipeline(
             device,
-            &pipeline_layout,
+            &main_pipeline_layout,
             "face_sdf",
             FACE_SDF_WGSL,
             color_format,
@@ -368,7 +420,7 @@ impl NprRenderer {
         );
         let hair_angel_ring_pipeline = create_pipeline(
             device,
-            &pipeline_layout,
+            &main_pipeline_layout,
             "hair_angel_ring",
             HAIR_ANGEL_RING_WGSL,
             color_format,
@@ -376,7 +428,7 @@ impl NprRenderer {
         );
         let outline_pipeline = create_pipeline(
             device,
-            &pipeline_layout,
+            &outline_pipeline_layout,
             "inverted_hull",
             INVERTED_HULL_WGSL,
             color_format,
@@ -393,8 +445,30 @@ impl NprRenderer {
             camera_buffer,
             npr_buffer,
             bind_group,
+            albedo_bgl,
+            default_albedo_bg,
             depth_view,
         }
+    }
+
+    pub fn create_albedo_bind_group(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        label: &str,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) -> wgpu::BindGroup {
+        let view = upload_rgba8_texture(device, queue, label, width, height, rgba);
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout: &self.albedo_bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        })
     }
 
     pub fn resize(&mut self, device: &wgpu::Device, width: u32, height: u32) {
@@ -455,7 +529,12 @@ impl NprRenderer {
                 ShaderMode::HairAngelRing => &self.hair_angel_ring_pipeline,
                 ShaderMode::RampCel | ShaderMode::Auto => &self.ramp_cel_pipeline,
             };
+            let albedo_bg = mesh
+                .albedo_bind_group
+                .as_ref()
+                .unwrap_or(&self.default_albedo_bg);
             pass.set_pipeline(pipeline);
+            pass.set_bind_group(1, albedo_bg, &[]);
             pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
             pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..mesh.index_count, 0, 0..1);

@@ -24,6 +24,7 @@ struct NprUniform {
 @group(0) @binding(2) var face_sdf_tex: texture_2d<f32>;
 @group(0) @binding(3) var shadow_ramp_tex: texture_2d<f32>;
 @group(0) @binding(4) var npr_sampler: sampler;
+@group(1) @binding(0) var albedo_tex: texture_2d<f32>;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -68,7 +69,8 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let ramp_u = clamp((half_lambert - threshold) / (softness * 6.0) + 0.5, 0.01, 0.99);
     let ramp_sample = textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb;
 
-    let base_rgb = npr.base_color.rgb * in.color.rgb;
+    let albedo = textureSample(albedo_tex, npr_sampler, in.uv).rgb;
+    let base_rgb = albedo * npr.base_color.rgb * in.color.rgb;
     let tinted_shadow = mix(npr.shadow_color.rgb, vec3<f32>(1.0), ramp_sample);
     var color = base_rgb * tinted_shadow;
 

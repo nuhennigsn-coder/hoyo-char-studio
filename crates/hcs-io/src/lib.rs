@@ -7,7 +7,7 @@ use std::path::Path;
 use thiserror::Error;
 
 pub use pmx::{load_pmx, PmxError};
-pub use vlad::{read_vlad, write_vlad, VladDocument, VladError};
+pub use vlad::{read_vlad, write_vlad, VladDocument, VladError, VladTexture};
 
 #[derive(Debug, Error)]
 pub enum IoError {

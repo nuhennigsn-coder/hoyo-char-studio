@@ -41,13 +41,25 @@ struct Cli {
     inspect: bool,
 }
 
-fn load_initial_meshes(cli: &Cli) -> Result<Vec<Mesh>> {
-    let mut meshes = match &cli.mesh {
-        Some(path) => hcs_io::load_meshes(path)?,
+fn load_initial_scene(cli: &Cli) -> Result<(Vec<Mesh>, Vec<hcs_io::VladTexture>)> {
+    let (mut meshes, textures) = match &cli.mesh {
+        Some(path) => {
+            let is_vlad = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.eq_ignore_ascii_case("vlad"))
+                .unwrap_or(false);
+            if is_vlad {
+                let doc = hcs_io::read_vlad(path)?;
+                (doc.meshes, doc.textures)
+            } else {
+                (hcs_io::load_meshes(path)?, Vec::new())
+            }
+        }
         None => {
             let mut sphere = Mesh::uv_sphere(0.45, 48, 32);
             sphere.normalize_height(1.68);
-            vec![sphere]
+            (vec![sphere], Vec::new())
         }
     };
 
@@ -57,7 +69,43 @@ fn load_initial_meshes(cli: &Cli) -> Result<Vec<Mesh>> {
         }
     }
 
-    Ok(meshes)
+    Ok((meshes, textures))
+}
+
+fn match_albedo_texture<'a>(
+    mesh_name: &str,
+    textures: &'a [hcs_io::VladTexture],
+) -> Option<&'a hcs_io::VladTexture> {
+    let mlow = mesh_name.to_ascii_lowercase();
+    let albedos: Vec<&hcs_io::VladTexture> = textures
+        .iter()
+        .filter(|t| t.role == "albedo")
+        .collect();
+    if albedos.is_empty() {
+        return None;
+    }
+
+    let keywords: &[&str] = if mlow.contains("head") || mlow.contains("face") {
+        &["face", "head"]
+    } else if mlow.contains("hair") || mlow.contains("bang") {
+        &["hair"]
+    } else if mlow.contains("body") || mlow.contains("skin") {
+        &["body", "skin"]
+    } else if mlow.contains("eye") || mlow.contains("iris") {
+        &["iris", "eye"]
+    } else {
+        &[]
+    };
+
+    for kw in keywords {
+        if let Some(found) = albedos
+            .iter()
+            .find(|t| t.name.to_ascii_lowercase().contains(kw))
+        {
+            return Some(*found);
+        }
+    }
+    None
 }
 
 struct GpuState {
@@ -75,6 +123,7 @@ struct GpuState {
 
 struct StudioApp {
     initial_meshes: Vec<Mesh>,
+    initial_textures: Vec<hcs_io::VladTexture>,
     face_sdf_pgm: Option<PathBuf>,
     camera: OrbitCamera,
     settings: NprSettings,
@@ -84,7 +133,11 @@ struct StudioApp {
 }
 
 impl StudioApp {
-    fn new(initial_meshes: Vec<Mesh>, face_sdf_pgm: Option<PathBuf>) -> Self {
+    fn new(
+        initial_meshes: Vec<Mesh>,
+        initial_textures: Vec<hcs_io::VladTexture>,
+        face_sdf_pgm: Option<PathBuf>,
+    ) -> Self {
         let mut camera = OrbitCamera::default();
         if let Some(first) = initial_meshes.first() {
             let (min, max) = first.bounds();
@@ -95,6 +148,7 @@ impl StudioApp {
         }
         Self {
             initial_meshes,
+            initial_textures,
             face_sdf_pgm,
             camera,
             settings: NprSettings::default(),
@@ -145,18 +199,37 @@ impl StudioApp {
         };
         surface.configure(&device, &config);
 
+        // Prefer explicit --face-sdf PGM, else embedded .vlad `face_sdf` TXTR chunk
+        let face_sdf_rgba = self
+            .face_sdf_pgm
+            .as_deref()
+            .and_then(hcs_npr::load_pgm16_as_rgba8)
+            .or_else(|| {
+                self.initial_textures
+                    .iter()
+                    .find(|t| t.role == "face_sdf")
+                    .and_then(|t| hcs_npr::decode_png_rgba8(&t.data))
+            });
+
         let renderer = NprRenderer::new(
             &device,
             &queue,
             format,
             config.width,
             config.height,
-            self.face_sdf_pgm.as_deref(),
+            face_sdf_rgba,
         );
         let meshes = self
             .initial_meshes
             .iter()
-            .map(|m| GpuMesh::from_mesh(&device, m))
+            .map(|m| {
+                let albedo_bg = match_albedo_texture(&m.name, &self.initial_textures)
+                    .and_then(|t| hcs_npr::decode_png_rgba8(&t.data).map(|img| (t, img)))
+                    .map(|(t, (w, h, rgba))| {
+                        renderer.create_albedo_bind_group(&device, &queue, &t.name, w, h, &rgba)
+                    });
+                GpuMesh::from_mesh(&device, m, albedo_bg)
+            })
             .collect();
 
         let egui_ctx = egui::Context::default();
@@ -427,7 +500,7 @@ impl ApplicationHandler for StudioApp {
 fn main() -> Result<()> {
     env_logger::init();
     let cli = Cli::parse();
-    let meshes = load_initial_meshes(&cli)?;
+    let (meshes, textures) = load_initial_scene(&cli)?;
 
     if let Some(out_path) = &cli.export_vlad {
         let name = out_path
@@ -446,37 +519,51 @@ fn main() -> Result<()> {
         let doc = hcs_io::VladDocument {
             manifest: Some(manifest),
             meshes,
-            textures: Vec::new(),
+            textures,
         };
         hcs_io::write_vlad(out_path, &doc)?;
         println!(
-            "Exported {} mesh(es) to {}",
+            "Exported {} mesh(es), {} texture(s) to {}",
             doc.meshes.len(),
+            doc.textures.len(),
             out_path.display()
         );
         return Ok(());
     }
 
     if cli.inspect {
-        println!("hoyo-char-studio (inspect mode) — {} mesh(es)", meshes.len());
+        println!(
+            "hoyo-char-studio (inspect mode) — {} mesh(es), {} texture(s)",
+            meshes.len(),
+            textures.len()
+        );
         for m in &meshes {
             let (min, max) = m.bounds();
             let size: Vec3 = max - min;
+            let shader = ShaderMode::Auto.resolve_for_mesh(&m.name).label();
+            let tex_label = match_albedo_texture(&m.name, &textures)
+                .map(|t| t.name.as_str())
+                .unwrap_or("<white fallback>");
             println!(
-                "  - {}: {} verts, {} tris, size=({:.3}, {:.3}, {:.3}) m",
+                "  - {}: {} verts, {} tris, size=({:.3}, {:.3}, {:.3}) m | shader={} | albedo={}",
                 m.name,
                 m.vertices.len(),
                 m.indices.len() / 3,
                 size.x,
                 size.y,
-                size.z
+                size.z,
+                shader,
+                tex_label
             );
+        }
+        if let Some(sdf) = textures.iter().find(|t| t.role == "face_sdf") {
+            println!("  - [Face SDF] {} ({}x{})", sdf.name, sdf.width, sdf.height);
         }
         return Ok(());
     }
 
     let event_loop = EventLoop::new()?;
-    let mut app = StudioApp::new(meshes, cli.face_sdf);
+    let mut app = StudioApp::new(meshes, textures, cli.face_sdf);
     event_loop.run_app(&mut app)?;
     Ok(())
 }
