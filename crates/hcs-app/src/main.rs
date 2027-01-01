@@ -324,6 +324,8 @@ impl StudioApp {
                         ShaderMode::RampCel,
                         ShaderMode::FaceSdf,
                         ShaderMode::HairAngelRing,
+                        ShaderMode::EyeParallax,
+                        ShaderMode::StockingFresnel,
                     ] {
                         ui.selectable_value(&mut settings.mode, mode, mode.label());
                     }
@@ -397,6 +399,47 @@ impl StudioApp {
                         egui::CollapsingHeader::new(format!("Shape Keys ({})", morphs.len()))
                             .default_open(true)
                             .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.button("Neutral").clicked() {
+                                        for m in morphs.iter_mut() {
+                                            m.weight = 0.0;
+                                        }
+                                        morphs_dirty = true;
+                                    }
+                                    if ui.button("Happy").clicked() {
+                                        for m in morphs.iter_mut() {
+                                            let n = m.name.as_str();
+                                            m.weight = if n.contains("笑い") || n.to_ascii_lowercase().contains("smile") {
+                                                1.0
+                                            } else {
+                                                0.0
+                                            };
+                                        }
+                                        morphs_dirty = true;
+                                    }
+                                    if ui.button("Wink").clicked() {
+                                        for m in morphs.iter_mut() {
+                                            let n = m.name.as_str();
+                                            m.weight = if n == "ウィンク" || n.to_ascii_lowercase().contains("wink") {
+                                                1.0
+                                            } else {
+                                                0.0
+                                            };
+                                        }
+                                        morphs_dirty = true;
+                                    }
+                                    if ui.button("Surprised").clicked() {
+                                        for m in morphs.iter_mut() {
+                                            let n = m.name.as_str();
+                                            m.weight = if n.contains("びっくり") || n.contains("あ") || n.to_ascii_lowercase().contains("surprise") {
+                                                0.85
+                                            } else {
+                                                0.0
+                                            };
+                                        }
+                                        morphs_dirty = true;
+                                    }
+                                });
                                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                                     for m in morphs.iter_mut() {
                                         if ui

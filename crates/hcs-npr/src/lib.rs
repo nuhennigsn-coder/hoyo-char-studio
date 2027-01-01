@@ -8,6 +8,8 @@ pub const RAMP_CEL_WGSL: &str = include_str!("../../../shaders/ramp_cel.wgsl");
 pub const FACE_SDF_WGSL: &str = include_str!("../../../shaders/face_sdf.wgsl");
 pub const INVERTED_HULL_WGSL: &str = include_str!("../../../shaders/inverted_hull.wgsl");
 pub const HAIR_ANGEL_RING_WGSL: &str = include_str!("../../../shaders/hair_angel_ring.wgsl");
+pub const EYE_PARALLAX_WGSL: &str = include_str!("../../../shaders/eye_parallax.wgsl");
+pub const STOCKING_FRESNEL_WGSL: &str = include_str!("../../../shaders/stocking_fresnel.wgsl");
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]
@@ -232,6 +234,8 @@ pub struct NprRenderer {
     ramp_cel_pipeline: wgpu::RenderPipeline,
     face_sdf_pipeline: wgpu::RenderPipeline,
     hair_angel_ring_pipeline: wgpu::RenderPipeline,
+    eye_parallax_pipeline: wgpu::RenderPipeline,
+    stocking_fresnel_pipeline: wgpu::RenderPipeline,
     outline_pipeline: wgpu::RenderPipeline,
     camera_buffer: wgpu::Buffer,
     npr_buffer: wgpu::Buffer,
@@ -426,6 +430,22 @@ impl NprRenderer {
             color_format,
             Some(wgpu::Face::Back),
         );
+        let eye_parallax_pipeline = create_pipeline(
+            device,
+            &main_pipeline_layout,
+            "eye_parallax",
+            EYE_PARALLAX_WGSL,
+            color_format,
+            Some(wgpu::Face::Back),
+        );
+        let stocking_fresnel_pipeline = create_pipeline(
+            device,
+            &main_pipeline_layout,
+            "stocking_fresnel",
+            STOCKING_FRESNEL_WGSL,
+            color_format,
+            Some(wgpu::Face::Back),
+        );
         let outline_pipeline = create_pipeline(
             device,
             &outline_pipeline_layout,
@@ -441,6 +461,8 @@ impl NprRenderer {
             ramp_cel_pipeline,
             face_sdf_pipeline,
             hair_angel_ring_pipeline,
+            eye_parallax_pipeline,
+            stocking_fresnel_pipeline,
             outline_pipeline,
             camera_buffer,
             npr_buffer,
@@ -527,6 +549,8 @@ impl NprRenderer {
             let pipeline = match resolved {
                 ShaderMode::FaceSdf => &self.face_sdf_pipeline,
                 ShaderMode::HairAngelRing => &self.hair_angel_ring_pipeline,
+                ShaderMode::EyeParallax => &self.eye_parallax_pipeline,
+                ShaderMode::StockingFresnel => &self.stocking_fresnel_pipeline,
                 ShaderMode::RampCel | ShaderMode::Auto => &self.ramp_cel_pipeline,
             };
             let albedo_bg = mesh

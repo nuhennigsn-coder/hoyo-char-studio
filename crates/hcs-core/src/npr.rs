@@ -6,6 +6,8 @@ pub enum ShaderMode {
     RampCel,
     FaceSdf,
     HairAngelRing,
+    EyeParallax,
+    StockingFresnel,
 }
 
 impl ShaderMode {
@@ -15,6 +17,8 @@ impl ShaderMode {
             ShaderMode::RampCel => "Ramp Cel (Body/Cloth)",
             ShaderMode::FaceSdf => "Face SDF (Head)",
             ShaderMode::HairAngelRing => "Hair Angel Ring",
+            ShaderMode::EyeParallax => "Eye Parallax (Jewel Iris)",
+            ShaderMode::StockingFresnel => "Stocking Fresnel",
         }
     }
 
@@ -24,7 +28,11 @@ impl ShaderMode {
             return self;
         }
         let lower = mesh_name.to_ascii_lowercase();
-        if lower.contains("face") || lower.contains("head") {
+        if lower.contains("eye") || lower.contains("iris") {
+            ShaderMode::EyeParallax
+        } else if lower.contains("stocking") || lower.contains("tight") || lower.contains("sock") {
+            ShaderMode::StockingFresnel
+        } else if lower.contains("face") || lower.contains("head") {
             ShaderMode::FaceSdf
         } else if lower.contains("hair") || lower.contains("bang") || lower.contains("ponytail") {
             ShaderMode::HairAngelRing
