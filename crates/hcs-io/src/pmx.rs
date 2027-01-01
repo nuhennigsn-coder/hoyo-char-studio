@@ -32,9 +32,10 @@ struct PmxGlobals {
     rigidbody_index_size: u8,
 }
 
-/// Loads a PMX 2.0 / 2.1 binary model and converts it into GPU-ready `Mesh`es
-/// (converting PMX left-handed +Z-away coordinates to right-handed +Z-forward).
-pub fn load_pmx(path: impl AsRef<Path>) -> Result<Vec<Mesh>, PmxError> {
+/// Loads a PMX 2.0 / 2.1 binary model into a full `VladDocument` (meshes + textures).
+pub fn load_pmx_document(path: impl AsRef<Path>) -> Result<crate::VladDocument, PmxError> {
+    let path = path.as_ref();
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let file = File::open(path)?;
     let mut r = BufReader::new(file);
 
@@ -136,15 +137,25 @@ pub fn load_pmx(path: impl AsRef<Path>) -> Result<Vec<Mesh>, PmxError> {
         tri.swap(1, 2);
     }
 
-    // Textures (skip paths for now)
     let _ = globals.material_index_size;
     let _ = globals.morph_index_size;
     let _ = globals.rigidbody_index_size;
 
     let mut meshes = Vec::new();
+    let mut textures = Vec::new();
+
     if let Ok(tex_count) = read_i32(&mut r) {
+        let mut seen_paths = std::collections::HashSet::new();
         for _ in 0..tex_count.max(0) {
-            let _ = read_text(&mut r, globals.encoding)?;
+            let rel = read_text(&mut r, globals.encoding)?;
+            let normalized = rel.replace('\\', "/");
+            if !seen_paths.insert(normalized.clone()) {
+                continue;
+            }
+            let full_path = base_dir.join(&normalized);
+            if let Some(vt) = load_pmx_texture(&full_path, &normalized) {
+                textures.push(vt);
+            }
         }
 
         // Materials -> split into one Mesh per material for clean per-part NPR shading
@@ -189,7 +200,64 @@ pub fn load_pmx(path: impl AsRef<Path>) -> Result<Vec<Mesh>, PmxError> {
         meshes.push(Mesh::new(model_name, vertices, all_indices));
     }
 
-    Ok(meshes)
+    Ok(crate::VladDocument {
+        manifest: None,
+        meshes,
+        morphs: Vec::new(),
+        textures,
+    })
+}
+
+/// Loads a PMX 2.0 / 2.1 binary model and returns its `Mesh`es.
+pub fn load_pmx(path: impl AsRef<Path>) -> Result<Vec<Mesh>, PmxError> {
+    Ok(load_pmx_document(path)?.meshes)
+}
+
+fn load_pmx_texture(full_path: &Path, rel_name: &str) -> Option<crate::VladTexture> {
+    let raw = std::fs::read(full_path).ok()?;
+    let name = Path::new(rel_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(rel_name)
+        .to_string();
+    let low = name.to_ascii_lowercase();
+    let (role, color_space) = if low.contains("sdf") || low.contains("lightmap") {
+        ("face_sdf".to_string(), 2u8)
+    } else if low.contains("ramp") || low.contains("toon") {
+        ("ramp".to_string(), 0u8)
+    } else {
+        ("albedo".to_string(), 0u8)
+    };
+
+    // Fast path: already PNG
+    if raw.starts_with(&[0x89, b'P', b'N', b'G']) {
+        let img = image::load_from_memory_with_format(&raw, image::ImageFormat::Png).ok()?;
+        return Some(crate::VladTexture {
+            name,
+            role,
+            mime: "image/png".into(),
+            color_space,
+            width: img.width(),
+            height: img.height(),
+            data: raw,
+        });
+    }
+
+    // Convert TGA / BMP / JPEG to PNG for uniform AI-first .vtex compatibility
+    let img = image::load_from_memory(&raw).ok()?;
+    let (w, h) = (img.width(), img.height());
+    let mut png_bytes = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .ok()?;
+    Some(crate::VladTexture {
+        name,
+        role,
+        mime: "image/png".into(),
+        color_space,
+        width: w,
+        height: h,
+        data: png_bytes,
+    })
 }
 
 fn extract_submesh(name: &str, all_verts: &[Vertex], slice_indices: &[u32]) -> Mesh {

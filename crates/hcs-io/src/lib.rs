@@ -9,7 +9,7 @@ use std::path::Path;
 use thiserror::Error;
 
 pub use glb::{write_glb, GlbError};
-pub use pmx::{load_pmx, PmxError};
+pub use pmx::{load_pmx, load_pmx_document, PmxError};
 pub use vlad::{read_vlad, write_vlad, VladDocument, VladError, VladTexture};
 pub use vrm::write_vrm1;
 

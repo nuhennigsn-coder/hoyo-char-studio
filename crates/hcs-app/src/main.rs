@@ -86,13 +86,16 @@ fn load_initial_scene(
 ) -> Result<(Vec<Mesh>, Vec<hcs_core::MorphTarget>, Vec<hcs_io::VladTexture>)> {
     let (mut meshes, morphs, textures) = match &cli.mesh {
         Some(path) => {
-            let is_vlad = path
+            let ext = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .map(|s| s.eq_ignore_ascii_case("vlad"))
-                .unwrap_or(false);
-            if is_vlad {
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext == "vlad" {
                 let doc = hcs_io::read_vlad(path)?;
+                (doc.meshes, doc.morphs, doc.textures)
+            } else if ext == "pmx" {
+                let doc = hcs_io::load_pmx_document(path)?;
                 (doc.meshes, doc.morphs, doc.textures)
             } else {
                 (hcs_io::load_meshes(path)?, Vec::new(), Vec::new())

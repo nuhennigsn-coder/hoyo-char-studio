@@ -1048,6 +1048,7 @@ dependencies = [
  "glam",
  "gltf",
  "hcs-core",
+ "image",
  "serde_json",
  "thiserror 2.0.30",
  "tobj",

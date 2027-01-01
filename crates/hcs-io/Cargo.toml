@@ -9,6 +9,7 @@ hcs-core = { path = "../hcs-core" }
 bytemuck.workspace = true
 glam.workspace = true
 gltf.workspace = true
+image.workspace = true
 serde_json.workspace = true
 tobj.workspace = true
 thiserror.workspace = true
