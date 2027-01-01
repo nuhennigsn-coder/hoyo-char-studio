@@ -1,5 +1,10 @@
+pub mod accessories;
 pub mod cull_budget;
 pub mod stress_pose;
+pub use accessories::{
+    generate_baroque_bow, generate_button_metal, generate_catenary_chain, generate_vision_brooch,
+    snap_mesh_to_surface,
+};
 pub use cull_budget::{
     analyze_focal_poly_budget, cull_hidden_skin_triangles, CullReport, FocalBudgetReport,
     ZoneBudget,
