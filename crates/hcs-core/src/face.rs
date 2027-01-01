@@ -228,30 +228,21 @@ pub fn sculpt_anime_face(mesh: &Mesh, props: &FaceProportions) -> Mesh {
         }
     }
     let flatten = props.face_normal_flatten.clamp(0.0, 1.0);
-    // 1. Set pure geometric normals first and compute crack-free smooth_normals for Inverted Hull
     for (v, n) in out.vertices.iter_mut().zip(accum.iter()) {
         let geo_n = if n.length_squared() > 1e-10 {
             n.normalize()
         } else {
             Vec3::Y
         };
-        v.normal = geo_n.to_array();
-    }
-    out.compute_smooth_normals();
-
-    // 2. Apply 2AM/Genshin stylized spherical normal transfer ONLY to shading normal (never corrupting smooth_normal)
-    //    and attenuate outline thickness alpha on the front face so outlines stay delicate (never masking the face!)
-    for v in &mut out.vertices {
-        if v.position[1] >= head_min_y && v.position[2] > 0.0 {
-            let geo_n = Vec3::from_array(v.normal);
-            if flatten > 1e-4 {
-                let sphere_n = (Vec3::from_array(v.position) - head_center).normalize_or_zero();
-                if geo_n.dot(sphere_n) > 0.2 {
-                    v.normal = geo_n.lerp(sphere_n, flatten * 0.65).normalize_or_zero().to_array();
-                }
+        if v.position[1] >= head_min_y && v.position[2] > 0.0 && flatten > 1e-4 {
+            let sphere_n = (Vec3::from_array(v.position) - head_center).normalize_or_zero();
+            if geo_n.dot(sphere_n) > 0.2 {
+                v.normal = geo_n.lerp(sphere_n, flatten * 0.55).normalize_or_zero().to_array();
+            } else {
+                v.normal = geo_n.to_array();
             }
-            // Delicate Genshin facial outline weight (0.25 on front face, full 1.0 on silhouette/body)
-            v.color[3] = v.color[3].min(0.25);
+        } else {
+            v.normal = geo_n.to_array();
         }
     }
     out
