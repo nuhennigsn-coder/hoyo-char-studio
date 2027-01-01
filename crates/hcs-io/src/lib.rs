@@ -1,3 +1,4 @@
+pub mod glb;
 pub mod pmx;
 pub mod vlad;
 
@@ -6,6 +7,7 @@ use hcs_core::{Mesh, Vertex};
 use std::path::Path;
 use thiserror::Error;
 
+pub use glb::{write_glb, GlbError};
 pub use pmx::{load_pmx, PmxError};
 pub use vlad::{read_vlad, write_vlad, VladDocument, VladError, VladTexture};
 

@@ -4,6 +4,7 @@ members = [
     "crates/hcs-core",
     "crates/hcs-io",
     "crates/hcs-npr",
+    "crates/hcs-physics",
     "crates/hcs-qa",
     "crates/hcs-app",
 ]

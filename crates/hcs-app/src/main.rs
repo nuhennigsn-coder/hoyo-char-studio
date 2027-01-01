@@ -40,9 +40,17 @@ struct Cli {
     #[arg(long)]
     inspect: bool,
 
+    /// Export loaded mesh(es) into a standard binary glTF 2.0 (.glb) file and exit
+    #[arg(long)]
+    export_glb: Option<PathBuf>,
+
     /// Run BVH skin-vs-cloth clipping QA detector and exit
     #[arg(long)]
     qa_clip: bool,
+
+    /// Auto-repair detected skin-vs-cloth clipping via smooth-normal pushout and save to .vlad
+    #[arg(long)]
+    qa_fix_clip: Option<PathBuf>,
 
     /// Proximity radius in millimeters for --qa-clip (default: 15.0 mm)
     #[arg(long, default_value_t = 15.0)]
@@ -682,6 +690,57 @@ fn main() -> Result<()> {
                 );
             }
         }
+        return Ok(());
+    }
+
+    if let Some(glb_path) = &cli.export_glb {
+        hcs_io::write_glb(glb_path, &meshes)?;
+        println!(
+            "Exported {} mesh(es) to GLB: {}",
+            meshes.len(),
+            glb_path.display()
+        );
+        return Ok(());
+    }
+
+    if let Some(fix_out) = &cli.qa_fix_clip {
+        let mut fixed_meshes = meshes.clone();
+        let skin_idx = fixed_meshes
+            .iter()
+            .position(|m| {
+                let l = m.name.to_ascii_lowercase();
+                l.contains("body") || l.contains("skin")
+            })
+            .unwrap_or(0);
+        let skin_clone = fixed_meshes[skin_idx].clone();
+        let proximity_m = (cli.qa_margin_mm / 1000.0).max(0.001);
+        let mut repaired_layers = 0usize;
+
+        for (i, other) in fixed_meshes.iter_mut().enumerate() {
+            if i == skin_idx {
+                continue;
+            }
+            let report = hcs_qa::detect_skin_cloth_clipping(&skin_clone, other, proximity_m);
+            if report.clipping_vertices > 0 {
+                hcs_qa::pushout_cloth(other, report.suggested_pushout_mm / 1000.0);
+                repaired_layers += 1;
+                println!(
+                    "qa-fix-clip: pushed '{}' outward by {:.2} mm (was {} clips)",
+                    other.name, report.suggested_pushout_mm, report.clipping_vertices
+                );
+            }
+        }
+        let doc = hcs_io::VladDocument {
+            manifest: None,
+            meshes: fixed_meshes,
+            morphs,
+            textures,
+        };
+        hcs_io::write_vlad(fix_out, &doc)?;
+        println!(
+            "qa-fix-clip [OK] repaired {repaired_layers} layer(s) -> {}",
+            fix_out.display()
+        );
         return Ok(());
     }
 

@@ -1066,6 +1066,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hcs-physics"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "serde",
+]
+
+[[package]]
 name = "hcs-qa"
 version = "0.1.0"
 dependencies = [
