@@ -125,12 +125,12 @@ def _paeth(a: int, b: int, c: int) -> int:
     return b if pb <= pc else c
 
 
-def _decode_glb_png_rgb(gltf: dict, bin_data: bytes) -> tuple[int, int, list[float], list[float], list[float]] | None:
-    """Decode embedded RGB8/RGBA8 PNG from glTF images[0] using pure stdlib."""
+def _decode_glb_png_rgb(gltf: dict, bin_data: bytes, img_index: int = 0, srgb_to_lin: bool = True) -> tuple[int, int, list[float], list[float], list[float]] | None:
+    """Decode embedded RGB8/RGBA8 PNG from glTF images[img_index] using pure stdlib."""
     images = gltf.get("images")
-    if not images:
+    if not images or img_index >= len(images):
         return None
-    img = images[0]
+    img = images[img_index]
     bv_idx = img.get("bufferView")
     if bv_idx is None:
         return None
@@ -191,11 +191,19 @@ def _decode_glb_png_rgb(gltf: dict, bin_data: bytes) -> tuple[int, int, list[flo
                 row[i] = (row[i] + _paeth(left, up, ul)) & 0xFF
         prev = row
         dst = py * w
-        for px in range(w):
-            si = px * bpp
-            tex_r[dst + px] = u8_lin[row[si]]
-            tex_g[dst + px] = u8_lin[row[si + 1]]
-            tex_b[dst + px] = u8_lin[row[si + 2]]
+        if srgb_to_lin:
+            for px in range(w):
+                si = px * bpp
+                tex_r[dst + px] = u8_lin[row[si]]
+                tex_g[dst + px] = u8_lin[row[si + 1]]
+                tex_b[dst + px] = u8_lin[row[si + 2]]
+        else:
+            inv_u8 = 1.0 / 255.0
+            for px in range(w):
+                si = px * bpp
+                tex_r[dst + px] = row[si] * inv_u8
+                tex_g[dst + px] = row[si + 1] * inv_u8
+                tex_b[dst + px] = row[si + 2] * inv_u8
     return (w, h, tex_r, tex_g, tex_b)
 
 
@@ -265,6 +273,81 @@ def _decode_glb_png_gray16(gltf: dict, bin_data: bytes, img_index: int = 1) -> t
             si = px * 2
             buf[dst + px] = ((row[si] << 8) | row[si + 1]) * inv_u16
     return (w, h, buf)
+
+
+def _decode_glb_png_rgba(gltf: dict, bin_data: bytes, img_index: int = 2) -> tuple[int, int, list[float], list[float], list[float], list[float]] | None:
+    """Decode embedded RGBA8 PNG (CelestiaILM) from glTF images[img_index] using pure stdlib."""
+    images = gltf.get("images")
+    if not images or img_index >= len(images):
+        return None
+    img = images[img_index]
+    bv_idx = img.get("bufferView")
+    if bv_idx is None:
+        return None
+    bv = gltf["bufferViews"][bv_idx]
+    off = bv.get("byteOffset", 0)
+    png = bin_data[off : off + bv["byteLength"]]
+    if len(png) < 24 or png[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    w = h = 0
+    ctype = 6
+    idat_parts = []
+    while pos + 8 <= len(png):
+        clen, tag = struct.unpack_from(">I4s", png, pos)
+        pos += 8
+        cdata = png[pos : pos + clen]
+        pos += clen + 4
+        if tag == b"IHDR":
+            w, h, bitd, ctype, _, _, _ = struct.unpack_from(">IIBBBBB", cdata, 0)
+            if bitd != 8 or ctype != 6:
+                return None
+        elif tag == b"IDAT":
+            idat_parts.append(cdata)
+        elif tag == b"IEND":
+            break
+    if w <= 0 or h <= 0 or not idat_parts:
+        return None
+    raw = zlib.decompress(b"".join(idat_parts))
+    bpp = 4
+    stride = w * bpp
+    prev = bytearray(stride)
+    rr = [0.0] * (w * h)
+    gg = [0.0] * (w * h)
+    bb = [0.0] * (w * h)
+    aa = [0.0] * (w * h)
+    inv_u8 = 1.0 / 255.0
+    rp = 0
+    for py in range(h):
+        ftype = raw[rp]
+        rp += 1
+        row = bytearray(raw[rp : rp + stride])
+        rp += stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                up = prev[i]
+                ul = prev[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + _paeth(left, up, ul)) & 0xFF
+        prev = row
+        dst = py * w
+        for px in range(w):
+            si = px * 4
+            rr[dst + px] = row[si] * inv_u8
+            gg[dst + px] = row[si + 1] * inv_u8
+            bb[dst + px] = row[si + 2] * inv_u8
+            aa[dst + px] = row[si + 3] * inv_u8
+    return (w, h, rr, gg, bb, aa)
 
 
 def _quat_from_euler_xyz(rx_deg: float, ry_deg: float, rz_deg: float) -> tuple[float, float, float, float]:
@@ -492,20 +575,25 @@ def _load_prims(
     gltf, bin_data = _load_glb(path)
     atlas = _decode_glb_png_rgb(gltf, bin_data)
     face_sdf = _decode_glb_png_gray16(gltf, bin_data, 1)
+    ilm_atlas = _decode_glb_png_rgba(gltf, bin_data, 2)
+    nrm_atlas = _decode_glb_png_rgb(gltf, bin_data, 3, srgb_to_lin=False)
     cel_bounds = dict(gltf.get("asset", {}).get("extras", {}).get("celestiaBounds") or {})
     face_sdf_tile = None
+    dna_mats: set[str] = set()
     for mat_d in gltf.get("materials", []):
         if mat_d.get("name") == "Mat_Head_AnimeFace":
             uvt = mat_d.get("extras", {}).get("celestiaFaceSdf", {}).get("uvTile")
             if uvt and len(uvt) == 4:
                 face_sdf_tile = (float(uvt[0]), float(uvt[1]), float(uvt[2]), float(uvt[3]))
-            break
+        if mat_d.get("extras", {}).get("celestiaDna"):
+            dna_mats.add(str(mat_d.get("name", "")))
     head_yaw_rad = 0.0
     if pose_rot_map:
         for bn in ("spine", "chest", "upperChest", "neck", "head"):
             if bn in pose_rot_map:
                 head_yaw_rad += math.radians(pose_rot_map[bn][1])
     cel_bounds["_sdf"] = (face_sdf, face_sdf_tile, head_yaw_rad)
+    cel_bounds["_dna"] = (ilm_atlas, nrm_atlas, dna_mats)
     target_names: list[str] = gltf["meshes"][0].get("extras", {}).get("targetNames", [])
     expr_idx = -1
     if expression and expression.lower() != "neutral":
@@ -616,7 +704,8 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                   sheet: bytearray, sheet_w: int, ox: int, oy: int, ssaa: int = 2,
                   atlas=None, out_h: int | None = None,
                   face_sdf=None, face_sdf_tile=None, head_yaw_rad: float = 0.0,
-                  sun_yaw_deg: float | None = None, ground_shadow: bool = False) -> None:
+                  sun_yaw_deg: float | None = None, ground_shadow: bool = False,
+                  dna_bundle=None) -> None:
     sw = size
     sh = out_h if out_h is not None else size
     hi_w = sw * ssaa
@@ -657,6 +746,15 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
         f_u0, f_u1, f_v0, f_v1 = face_sdf_tile
         inv_fuw = 1.0 / max(f_u1 - f_u0, 1e-6)
         inv_fvh = 1.0 / max(f_v1 - f_v0, 1e-6)
+    ilm_atlas, nrm_atlas, dna_mats = (dna_bundle if dna_bundle else (None, None, set()))
+    has_ilm = ilm_atlas is not None
+    has_nrm = nrm_atlas is not None
+    if has_ilm:
+        ilm_w, ilm_h, ilm_r_b, ilm_g_b, ilm_b_b, ilm_a_b = ilm_atlas
+        ilm_wm1, ilm_hm1 = float(ilm_w - 1), float(ilm_h - 1)
+    if has_nrm:
+        nrm_w, nrm_h, nrm_r_b, nrm_g_b, nrm_b_b = nrm_atlas
+        nrm_wm1, nrm_hm1 = float(nrm_w - 1), float(nrm_h - 1)
     # Half vector for anisotropic hair Angel-Ring & metallic MatCap specular (V = (0,0,1))
     hx, hy, hz = lx, ly, lz + 1.0
     hl = math.sqrt(hx * hx + hy * hy + hz * hz)
@@ -738,6 +836,7 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
         is_gem = ("VisionGem" in clean_name) or ("HeadwearGem" in clean_name) or ("Neckwear_Gem" in clean_name)
         always_lit = is_eye_other or is_mouth_part
         sample_tex = bool(use_tex_prim and uvs_arr is not None and tex_r is not None)
+        is_dna_garment = bool(sample_tex and (mname in dna_mats) and (not is_iris) and (has_ilm or has_nrm))
 
         lr, lg, lb = lit_lin
         sr, sg, sb = shd_lin
@@ -872,6 +971,19 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                         cr = plr * boost + glow
                                         cg = plg * boost + glow
                                         cb = plb * boost + glow
+                                        if has_ilm:
+                                            i_tx = int(tu * ilm_wm1 + 0.5)
+                                            i_ty = int(tv * ilm_hm1 + 0.5)
+                                            if i_tx < 0: i_tx = 0
+                                            elif i_tx >= ilm_w: i_tx = ilm_w - 1
+                                            if i_ty < 0: i_ty = 0
+                                            elif i_ty >= ilm_h: i_ty = ilm_h - 1
+                                            ii = i_ty * ilm_w + i_tx
+                                            ec = ilm_r_b[ii]
+                                            ea = ilm_a_b[ii]
+                                            cr = (cr + 0.28 * ec) * (0.65 + 0.35 * ea)
+                                            cg = (cg + 0.30 * ec) * (0.65 + 0.35 * ea)
+                                            cb = (cb + 0.34 * ec) * (0.65 + 0.35 * ea)
                                     elif lum < 0.55:
                                         kt = lum / 0.55
                                         cr = sr * 0.52 * (1.0 - kt) + lr * kt
@@ -891,11 +1003,38 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                     nx = w0 * rn0x + w1 * rn1x + w2 * rn2x
                                     ny = w0 * n0y + w1 * n1y + w2 * n2y
                                     nz = w0 * rn0z + w1 * rn1z + w2 * rn2z
+                                    ilm_rv = 0.0
+                                    ilm_gv = 0.5
+                                    ilm_bv = 0.0
+                                    if is_dna_garment:
+                                        if has_nrm:
+                                            ntx = int(tu * nrm_wm1 + 0.5)
+                                            nty = int(tv * nrm_hm1 + 0.5)
+                                            if ntx < 0: ntx = 0
+                                            elif ntx >= nrm_w: ntx = nrm_w - 1
+                                            if nty < 0: nty = 0
+                                            elif nty >= nrm_h: nty = nrm_h - 1
+                                            ni_p = nty * nrm_w + ntx
+                                            nx += (nrm_r_b[ni_p] * 2.0 - 1.0) * 0.24
+                                            ny += (nrm_g_b[ni_p] * 2.0 - 1.0) * 0.24
+                                        if has_ilm:
+                                            itx = int(tu * ilm_wm1 + 0.5)
+                                            ity = int(tv * ilm_hm1 + 0.5)
+                                            if itx < 0: itx = 0
+                                            elif itx >= ilm_w: itx = ilm_w - 1
+                                            if ity < 0: ity = 0
+                                            elif ity >= ilm_h: ity = ilm_h - 1
+                                            ii_p = ity * ilm_w + itx
+                                            ilm_rv = ilm_r_b[ii_p]
+                                            ilm_gv = ilm_g_b[ii_p]
+                                            ilm_bv = ilm_b_b[ii_p]
                                     inv_nl = 1.0 / sqrt(nx * nx + ny * ny + nz * nz + 1e-12)
                                     nx *= inv_nl
                                     ny *= inv_nl
                                     nz *= inv_nl
                                     ndotl = nx * lx + ny * ly + nz * lz
+                                    if is_dna_garment and has_ilm:
+                                        ndotl += (ilm_gv - 0.5) * 0.18
 
                                     # Soft cel terminator (coupled 16-bit Linear Face SDF on Head_AnimeFace front)
                                     toon = smoothstep(-0.04, 0.14, ndotl)
@@ -982,6 +1121,20 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                         cr = cr * 1.15 + 0.12 * fres
                                         cg = cg * 1.15 + 0.12 * fres
                                         cb = cb * 1.15 + 0.14 * fres
+
+                                    # Multi-Channel Fabric DNA anisotropic satin sheen + burnished gold zari
+                                    elif is_dna_garment and has_ilm:
+                                        ndoth = max(0.0, nx * hx + ny * hy + nz * hz)
+                                        satin = ilm_rv * smoothstep(0.62, 0.90, ndoth) * (0.42 + 0.58 * toon) * 0.20
+                                        if satin > 0.005:
+                                            cr += satin
+                                            cg += satin
+                                            cb += satin * 1.04
+                                        if ilm_bv > 0.35:
+                                            zari = (ndoth ** 14) * 0.48 * ilm_bv
+                                            cr += zari
+                                            cg += zari * 0.92
+                                            cb += zari * 0.68
 
                                     # Subtle Fresnel silhouette rim light on non-skin surfaces
                                     if not is_skin and not is_gem:
@@ -1081,6 +1234,7 @@ def render_turnaround(
         expr_weight=expr_weight,
     )
     face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
+    dna_bundle = cel_bounds.get("_dna") if cel_bounds else None
     if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
         min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
     else:
@@ -1094,7 +1248,7 @@ def render_turnaround(
         _raster_scene(prims, yaw, tile_size, scale, tile_size * 0.5, tile_size * 0.5, y_focus,
                       sheet, w, (i % 2) * tile_size, (i // 2) * tile_size, atlas=atlas,
                       face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
-                      sun_yaw_deg=sun_yaw_deg, ground_shadow=True)
+                      sun_yaw_deg=sun_yaw_deg, ground_shadow=True, dna_bundle=dna_bundle)
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
 
@@ -1129,11 +1283,12 @@ def render_face_closeup(
 ) -> Path:
     prims, cel_bounds, atlas = _load_prims(in_path, expression=expression, expr_weight=expr_weight)
     face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
+    dna_bundle = cel_bounds.get("_dna") if cel_bounds else None
     y_focus, scale = _face_camera(prims, cel_bounds, size)
     sheet = bytearray([232] * (size * size * 3))
     _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0, atlas=atlas,
                   face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
-                  sun_yaw_deg=sun_yaw_deg)
+                  sun_yaw_deg=sun_yaw_deg, dna_bundle=dna_bundle)
     _write_png_rgb(out_png, size, size, sheet)
     return out_png
 
@@ -1151,12 +1306,14 @@ def render_expression_sheet(in_path: Path, out_png: Path, tile_size: int = 384) 
     for i, (label, expr_name, weight) in enumerate(panels):
         prims, cel_bounds, atlas = _load_prims(in_path, expression=expr_name, expr_weight=weight)
         face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
+        dna_bundle = cel_bounds.get("_dna") if cel_bounds else None
         y_focus, scale = _face_camera(prims, cel_bounds, tile_size)
         ox = (i % 2) * tile_size
         oy = (i // 2) * tile_size
         _raster_scene(prims, 0.0, tile_size, scale, tile_size * 0.5, tile_size * 0.54, y_focus,
                       sheet, w, ox, oy, atlas=atlas,
-                      face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad)
+                      face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
+                      dna_bundle=dna_bundle)
         _draw_label(sheet, w, ox + 10, oy + 10, label, (240, 244, 255))
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
@@ -1171,6 +1328,7 @@ def render_sdf_turntable(
     """Render a 5-panel horizontal Face SDF sun-angle turntable strip."""
     prims, cel_bounds, atlas = _load_prims(vrm_path)
     face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
+    dna_bundle = cel_bounds.get("_dna") if cel_bounds else None
     y_focus, scale = _face_camera(prims, cel_bounds, tile_size)
     n = len(angles)
     w, h = tile_size * n, tile_size
@@ -1180,7 +1338,7 @@ def render_sdf_turntable(
         _raster_scene(prims, 0.0, tile_size, scale, tile_size * 0.5, tile_size * 0.54, y_focus,
                       sheet, w, ox, 0, ssaa=2, atlas=atlas, out_h=tile_size,
                       face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
-                      sun_yaw_deg=ang)
+                      sun_yaw_deg=ang, dna_bundle=dna_bundle)
         if i > 0:
             for py in range(h):
                 p = (py * w + ox) * 3
@@ -1198,6 +1356,7 @@ def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: 
     """Render a 960x540 (2x2 SSAA) dual-panel posed 3/4 HoYoverse hero showcase card."""
     prims, cel_bounds, atlas = _load_prims(in_path, pose_rot_map=_HERO_IDLE_POSE)
     face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
+    dna_bundle = cel_bounds.get("_dna") if cel_bounds else None
     if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
         min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
     else:
@@ -1212,7 +1371,7 @@ def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: 
     _raster_scene(prims, 26.0, panel_w, scale_full, panel_w * 0.5, panel_h * 0.50, y_full,
                   sheet, w, 0, 0, ssaa=2, atlas=atlas, out_h=panel_h,
                   face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
-                  sun_yaw_deg=sun_yaw_deg, ground_shadow=True)
+                  sun_yaw_deg=sun_yaw_deg, ground_shadow=True, dna_bundle=dna_bundle)
     _draw_label(sheet, w, 12, 12, "3_4_HERO", (240, 244, 255))
 
     # Right panel: 3/4 portrait close-up (yaw=16 deg)
@@ -1220,7 +1379,7 @@ def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: 
     _raster_scene(prims, 16.0, panel_w, scale_face * 0.98, panel_w * 0.5, panel_h * 0.56, y_face - 0.015,
                   sheet, w, panel_w, 0, ssaa=2, atlas=atlas, out_h=panel_h,
                   face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
-                  sun_yaw_deg=sun_yaw_deg)
+                  sun_yaw_deg=sun_yaw_deg, dna_bundle=dna_bundle)
     _draw_label(sheet, w, panel_w + 12, 12, "3_4_PORTRAIT", (240, 244, 255))
 
     # Subtle 2px vertical divider between panels
@@ -1479,6 +1638,76 @@ def render_uv_atlas(in_path: Path, out_png: Path, size: int = 1024) -> Path:
     return out_png
 
 
+def render_dna_channels(in_path: Path, out_png: Path, tile_size: int = 512) -> Path:
+    """Render a 2x2 multi-channel DNA texture sheet: Atlas, ILM, Normal, Face SDF."""
+    import io
+    from PIL import Image
+
+    data = in_path.read_bytes()
+    jlen, _ = struct.unpack_from("<II", data, 12)
+    gltf = json.loads(data[20 : 20 + jlen].decode("utf-8"))
+    bin_data = data[20 + jlen + 8 :]
+    images = gltf.get("images") or []
+    w, h = tile_size * 2, tile_size * 2
+    canvas = Image.new("RGB", (w, h), (22, 25, 34))
+
+    specs = (
+        (0, "ATLAS_RGB8", "RGB"),
+        (2, "ILM_RGBA8", "RGBA"),
+        (3, "NORMAL_RGB8", "RGB"),
+        (1, "FACE_SDF_16BIT", "I;16"),
+    )
+    for i, (img_idx, label, _mode) in enumerate(specs):
+        ox = (i % 2) * tile_size
+        oy = (i // 2) * tile_size
+        if img_idx < len(images):
+            bv_idx = images[img_idx].get("bufferView")
+            if bv_idx is not None:
+                bv = gltf["bufferViews"][bv_idx]
+                off = bv.get("byteOffset", 0)
+                png_bytes = bin_data[off : off + bv["byteLength"]]
+                im = Image.open(io.BytesIO(png_bytes))
+                if img_idx == 1:
+                    # 16-bit linear grayscale -> 8-bit display
+                    arr = im.convert("I")
+                    lo_hi = arr.getextrema()
+                    if lo_hi[1] > 255:
+                        im_rgb = arr.point(lambda v: v * (1.0 / 257.0), "L").convert("RGB")
+                    else:
+                        im_rgb = arr.convert("RGB")
+                elif img_idx == 2:
+                    # Composite RGBA ILM cleanly over dark slate background to inspect RGB + A
+                    rgba = im.convert("RGBA")
+                    im_rgb = rgba.convert("RGB")
+                else:
+                    im_rgb = im.convert("RGB")
+                im_rgb = im_rgb.resize((tile_size, tile_size), Image.Resampling.NEAREST)
+                canvas.paste(im_rgb, (ox, oy))
+
+    # Draw subtle 2px divider and crisp labels using existing bytearray helper
+    buf = bytearray(canvas.tobytes())
+    for py in range(h):
+        for dx in (-1, 0):
+            p = (py * w + tile_size + dx) * 3
+            buf[p], buf[p + 1], buf[p + 2] = 68, 76, 98
+    for px in range(w):
+        for dy in (-1, 0):
+            p = ((tile_size + dy) * w + px) * 3
+            buf[p], buf[p + 1], buf[p + 2] = 68, 76, 98
+    for i, (_img_idx, label, _mode) in enumerate(specs):
+        ox = (i % 2) * tile_size
+        oy = (i // 2) * tile_size
+        # Small dark badge behind label for readability on light SDF/Atlas tiles
+        bw = len(label) * 4 + 10
+        for by in range(oy + 6, oy + 19):
+            for bx in range(ox + 6, ox + 6 + bw):
+                p = (by * w + bx) * 3
+                buf[p], buf[p + 1], buf[p + 2] = 18, 22, 32
+        _draw_label(buf, w, ox + 11, oy + 10, label, (240, 244, 255))
+    _write_png_rgb(out_png, w, h, buf)
+    return out_png
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="CelestiaDSL smooth barycentric 4-view turnaround, expression & UV atlas renderer")
     ap.add_argument("input", type=Path)
@@ -1486,6 +1715,7 @@ def main() -> None:
     ap.add_argument("--size", type=int, default=320)
     ap.add_argument("--closeup", type=Path, default=None, help="Optional face close-up PNG output")
     ap.add_argument("--uv-atlas", type=Path, default=None, help="Optional 1024x1024 UV atlas inspection sheet PNG")
+    ap.add_argument("--dna-channels", type=Path, default=None, help="Optional 1024x1024 (2x2) multi-channel DNA texture sheet PNG")
     ap.add_argument("--expression", type=str, default=None, help="Optional VRM expression preset (blink|aa|ih|ou|happy)")
     ap.add_argument("--weight", type=float, default=1.0, help="Expression morph weight (default: 1.0)")
     ap.add_argument("--expr-sheet", type=Path, default=None, help="Optional 768x768 (2x2) expression sheet PNG")
@@ -1528,6 +1758,9 @@ def main() -> None:
     if args.uv_atlas:
         render_uv_atlas(args.input, args.uv_atlas, size=1024)
         print(f"[CELESTIA UV ATLAS OK] Rendered 1024x1024 UV sheet -> {args.uv_atlas}")
+    if args.dna_channels:
+        render_dna_channels(args.input, args.dna_channels, tile_size=512)
+        print(f"[CELESTIA DNA CHANNELS OK] Rendered 1024x1024 2x2 DNA sheet -> {args.dna_channels}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,297 @@
+{
+  "version": "2.1",
+  "pack_file": "celestia/data/celestia_dna_pack.cdna",
+  "pack_bytes": 1114688,
+  "crc32": "0xDC03B863",
+  "tile_size": 128,
+  "fabric_dna_count": 7,
+  "eye_dna_count": 3,
+  "fabrics": [
+    {
+      "id": 1,
+      "name": "celestial_brocade",
+      "fabric_class": "brocade_gold",
+      "uv_repeat": [
+        2,
+        2
+      ],
+      "ink_weight": 0.58,
+      "metal_weight": 0.92,
+      "sheen_weight": 0.78,
+      "normal_strength": 0.28,
+      "qa": {
+        "resolution": [
+          2048,
+          2048
+        ],
+        "avg_u_seam_diff_255": 8.78,
+        "u_interior_step_255": 17.67,
+        "u_seam_ratio": 0.5,
+        "avg_v_seam_diff_255": 8.61,
+        "v_interior_step_255": 17.92,
+        "v_seam_ratio": 0.48,
+        "dynamic_range_255": 255.0,
+        "ink_coverage_pct": 42.5,
+        "transparent_alpha_pct": 0.0,
+        "flow_anisotropy_mean": 0.366,
+        "flow_anisotropy_p90": 0.671,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    },
+    {
+      "id": 2,
+      "name": "inazuma_brocade",
+      "fabric_class": "brocade_gold",
+      "uv_repeat": [
+        2,
+        2
+      ],
+      "ink_weight": 0.58,
+      "metal_weight": 0.92,
+      "sheen_weight": 0.78,
+      "normal_strength": 0.28,
+      "qa": {
+        "resolution": [
+          1024,
+          1024
+        ],
+        "avg_u_seam_diff_255": 6.52,
+        "u_interior_step_255": 25.66,
+        "u_seam_ratio": 0.25,
+        "avg_v_seam_diff_255": 10.86,
+        "v_interior_step_255": 31.1,
+        "v_seam_ratio": 0.35,
+        "dynamic_range_255": 255.0,
+        "ink_coverage_pct": 56.24,
+        "transparent_alpha_pct": 0.0,
+        "flow_anisotropy_mean": 0.361,
+        "flow_anisotropy_p90": 0.737,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    },
+    {
+      "id": 3,
+      "name": "amphoreus_silk",
+      "fabric_class": "silk_satin",
+      "uv_repeat": [
+        1,
+        1
+      ],
+      "ink_weight": 0.45,
+      "metal_weight": 0.0,
+      "sheen_weight": 0.85,
+      "normal_strength": 0.22,
+      "qa": {
+        "resolution": [
+          1344,
+          756
+        ],
+        "avg_u_seam_diff_255": 4.23,
+        "u_interior_step_255": 7.05,
+        "u_seam_ratio": 0.6,
+        "avg_v_seam_diff_255": 7.72,
+        "v_interior_step_255": 2.23,
+        "v_seam_ratio": 3.46,
+        "dynamic_range_255": 255.0,
+        "ink_coverage_pct": 4.55,
+        "transparent_alpha_pct": 0.0,
+        "flow_anisotropy_mean": 0.603,
+        "flow_anisotropy_p90": 0.996,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    },
+    {
+      "id": 4,
+      "name": "baroque_brocade",
+      "fabric_class": "brocade_gold",
+      "uv_repeat": [
+        2,
+        2
+      ],
+      "ink_weight": 0.58,
+      "metal_weight": 0.92,
+      "sheen_weight": 0.78,
+      "normal_strength": 0.28,
+      "qa": {
+        "resolution": [
+          1024,
+          240
+        ],
+        "avg_u_seam_diff_255": 9.7,
+        "u_interior_step_255": 24.89,
+        "u_seam_ratio": 0.39,
+        "avg_v_seam_diff_255": 16.02,
+        "v_interior_step_255": 24.42,
+        "v_seam_ratio": 0.66,
+        "dynamic_range_255": 255.0,
+        "ink_coverage_pct": 53.13,
+        "transparent_alpha_pct": 0.0,
+        "flow_anisotropy_mean": 0.384,
+        "flow_anisotropy_p90": 0.804,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    },
+    {
+      "id": 5,
+      "name": "gothic_lace",
+      "fabric_class": "lace_sheer",
+      "uv_repeat": [
+        3,
+        1
+      ],
+      "ink_weight": 0.5,
+      "metal_weight": 0.35,
+      "sheen_weight": 0.52,
+      "normal_strength": 0.22,
+      "qa": {
+        "resolution": [
+          1344,
+          756
+        ],
+        "avg_u_seam_diff_255": 0.55,
+        "u_interior_step_255": 1.13,
+        "u_seam_ratio": 0.48,
+        "avg_v_seam_diff_255": 0.0,
+        "v_interior_step_255": 1.12,
+        "v_seam_ratio": 0.0,
+        "dynamic_range_255": 84.0,
+        "ink_coverage_pct": 6.24,
+        "transparent_alpha_pct": 78.95,
+        "flow_anisotropy_mean": 0.09,
+        "flow_anisotropy_p90": 0.373,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    },
+    {
+      "id": 6,
+      "name": "dendro_botanical",
+      "fabric_class": "brocade_gold",
+      "uv_repeat": [
+        2,
+        2
+      ],
+      "ink_weight": 0.58,
+      "metal_weight": 0.92,
+      "sheen_weight": 0.78,
+      "normal_strength": 0.3,
+      "qa": {
+        "resolution": [
+          1024,
+          1024
+        ],
+        "avg_u_seam_diff_255": 14.15,
+        "u_interior_step_255": 26.83,
+        "u_seam_ratio": 0.53,
+        "avg_v_seam_diff_255": 16.19,
+        "v_interior_step_255": 27.65,
+        "v_seam_ratio": 0.59,
+        "dynamic_range_255": 255.0,
+        "ink_coverage_pct": 50.08,
+        "transparent_alpha_pct": 0.0,
+        "flow_anisotropy_mean": 0.367,
+        "flow_anisotropy_p90": 0.714,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    },
+    {
+      "id": 7,
+      "name": "hydro_wave_silk",
+      "fabric_class": "silk_satin",
+      "uv_repeat": [
+        2,
+        2
+      ],
+      "ink_weight": 0.45,
+      "metal_weight": 0.0,
+      "sheen_weight": 0.85,
+      "normal_strength": 0.24,
+      "qa": {
+        "resolution": [
+          1024,
+          1024
+        ],
+        "avg_u_seam_diff_255": 13.25,
+        "u_interior_step_255": 25.5,
+        "u_seam_ratio": 0.52,
+        "avg_v_seam_diff_255": 14.79,
+        "v_interior_step_255": 25.8,
+        "v_seam_ratio": 0.57,
+        "dynamic_range_255": 255.0,
+        "ink_coverage_pct": 49.69,
+        "transparent_alpha_pct": 0.0,
+        "flow_anisotropy_mean": 0.437,
+        "flow_anisotropy_p90": 0.8,
+        "all_7_channels_present": true,
+        "shader_contract_present": true,
+        "seamless_u_pass": true,
+        "seamless_v_pass": true,
+        "qa_pass": true
+      }
+    }
+  ],
+  "eyes": [
+    {
+      "id": 1,
+      "name": "celestial_star",
+      "qa": {
+        "qa_pass": true,
+        "dynamic_range_255": 248.56,
+        "circular_fill_ratio": 0.687,
+        "limbal_dark_edge": 0.321,
+        "lower_caustic_mean": 0.5423,
+        "upper_caustic_mean": 0.001,
+        "upper_white_blob_ratio": 0.0
+      }
+    },
+    {
+      "id": 2,
+      "name": "dendro_lotus",
+      "qa": {
+        "qa_pass": true,
+        "dynamic_range_255": 246.46,
+        "circular_fill_ratio": 0.687,
+        "limbal_dark_edge": 0.345,
+        "lower_caustic_mean": 0.5159,
+        "upper_caustic_mean": 0.0015,
+        "upper_white_blob_ratio": 0.0
+      }
+    },
+    {
+      "id": 3,
+      "name": "electro_diamond",
+      "qa": {
+        "qa_pass": true,
+        "dynamic_range_255": 249.43,
+        "circular_fill_ratio": 0.687,
+        "limbal_dark_edge": 0.261,
+        "lower_caustic_mean": 0.5199,
+        "upper_caustic_mean": 0.0,
+        "upper_white_blob_ratio": 0.0
+      }
+    }
+  ]
+}

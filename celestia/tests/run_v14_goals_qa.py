@@ -111,14 +111,14 @@ def main() -> None:
             tris = int(m_tri.group(1)) if m_tri else -1
             m_res = re.search(r"\((\d+/\d+)\)", res_a.stdout)
             score = m_res.group(1) if m_res else "?"
-            ok_19 = ok_a and (score == "19/19")
-            if not ok_19:
+            ok_20 = ok_a and (score == "20/20")
+            if not ok_20:
                 g2_ok = False
             g2_details.append(f"{name}={score}({tris}t)")
-            print(f"  [{'PASS' if ok_19 else 'FAIL'}] {name}: {score}, tris={tris}")
-            if not ok_19:
+            print(f"  [{'PASS' if ok_20 else 'FAIL'}] {name}: {score}, tris={tris}")
+            if not ok_20:
                 print(res_a.stdout)
-        summary.append(("GOAL_2_ZERO_GARBAGE_19GATES", g2_ok, ", ".join(g2_details)))
+        summary.append(("GOAL_2_ZERO_GARBAGE_20GATES", g2_ok, ", ".join(g2_details)))
 
         # ---- GOAL 3: Bit-Exact Determinism (.cel vs --emit-json round-trip, BLAKE3) ----
         hydro_cel = ROOT / "examples" / "astral_hydro_sovereign_v14.cel"
@@ -185,7 +185,7 @@ def main() -> None:
         summary.append(("GOAL_5_SCHEMA_AI_REPAIR", g5_ok, g5_msg))
         print(f"[{'PASS' if g5_ok else 'FAIL'}] GOAL_5_SCHEMA_AI_REPAIR -> {g5_msg}")
 
-        # ---- GOAL 6: Engine-Ready NPR (SPIR-V 1.3 + 16-bit Linear Face SDF PGM & Embedded images[1]) ----
+        # ---- GOAL 6: Engine-Ready NPR (SPIR-V 1.3 + 16-bit SDF + ILM RGBA8 + Normal RGB8) ----
         spv_path = tmp / "celestia_eval.spv"
         sdf_path = tmp / "face_sdf.pgm"
         _run([str(CELC), "--emit-spirv", str(spv_path)])
@@ -195,20 +195,28 @@ def main() -> None:
         sdf_hdr = sdf_path.read_bytes()[:20]
         g6_gltf, g6_bin = _parse_glb(vrm_cel)
         g6_imgs = g6_gltf.get("images", [])
-        emb_sdf_ok = False
-        if len(g6_imgs) >= 2 and g6_imgs[1].get("name") == "CelestiaFaceSDF":
-            sbv = g6_gltf["bufferViews"][g6_imgs[1]["bufferView"]]
+
+        def _chk_png(idx: int, name: str, w_e: int, h_e: int, bd_e: int, ct_e: int) -> bool:
+            if len(g6_imgs) <= idx or g6_imgs[idx].get("name") != name:
+                return False
+            sbv = g6_gltf["bufferViews"][g6_imgs[idx]["bufferView"]]
             spng = g6_bin[sbv.get("byteOffset", 0) : sbv.get("byteOffset", 0) + sbv["byteLength"]]
             if len(spng) > 29 and spng[:8] == b"\x89PNG\r\n\x1a\n" and spng[12:16] == b"IHDR":
                 sw, sh, sbd, sct = struct.unpack_from(">IIBB", spng, 16)
-                emb_sdf_ok = (sw == 128 and sh == 128 and sbd == 16 and sct == 0)
-        g6_ok = (spv_magic == 0x07230203) and sdf_hdr.startswith(b"P5\n512 512\n65535\n") and emb_sdf_ok
+                return (sw == w_e and sh == h_e and sbd == bd_e and sct == ct_e)
+            return False
+
+        emb_sdf_ok = _chk_png(1, "CelestiaFaceSDF", 128, 128, 16, 0)
+        emb_ilm_ok = _chk_png(2, "CelestiaILM", 256, 256, 8, 6)
+        emb_nrm_ok = _chk_png(3, "CelestiaNormal", 256, 256, 8, 2)
+        g6_ok = (spv_magic == 0x07230203) and sdf_hdr.startswith(b"P5\n512 512\n65535\n") and emb_sdf_ok and emb_ilm_ok and emb_nrm_ok
         g6_msg = (
             f"spv_magic=0x{spv_magic:08x}({len(spv_bytes)}B), "
-            f"sdf_hdr_ok={sdf_hdr.startswith(b'P5\n512 512\n65535\n')}, emb_sdf16_ok={emb_sdf_ok}"
+            f"sdf_hdr_ok={sdf_hdr.startswith(b'P5\n512 512\n65535\n')}, "
+            f"emb_sdf16_ok={emb_sdf_ok}, emb_ilm_ok={emb_ilm_ok}, emb_nrm_ok={emb_nrm_ok}"
         )
-        summary.append(("GOAL_6_SPIRV_SDF_NPR", g6_ok, g6_msg))
-        print(f"[{'PASS' if g6_ok else 'FAIL'}] GOAL_6_SPIRV_SDF_NPR -> {g6_msg}")
+        summary.append(("GOAL_6_SPIRV_SDF_DNA_NPR", g6_ok, g6_msg))
+        print(f"[{'PASS' if g6_ok else 'FAIL'}] GOAL_6_SPIRV_SDF_DNA_NPR -> {g6_msg}")
 
         # ---- GOAL 7: Modular Layer Export (0.000mm drift + identical celestiaBounds) ----
         vrm_all = tmp / "layer_all.vrm"

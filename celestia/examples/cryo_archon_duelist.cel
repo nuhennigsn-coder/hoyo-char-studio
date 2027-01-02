@@ -19,6 +19,12 @@ character "Cryo_Archon_Duelist" {
         iris_primary: palette.cryo_iris
         pupil_style: star
         sdf_shadow_smoothness: 0.12
+        eyes {
+            dna: celestial_star
+            shape: sharp_upturned
+            iris_gradient: (top: #1E468A, bottom: #6BEBFF)
+            pupil: star(scale: 0.42, color: #0B1933)
+        }
     }
 
     hair {
@@ -35,28 +41,28 @@ character "Cryo_Archon_Duelist" {
         neckwear { type: silk_choker(color: palette.midnight, gem_color: palette.cryo_iris) }
         layer 1 "frost_bodice" {
             type: wrap_bodice(top: sweetheart, bottom: natural_waist)
-            material: silk(color: palette.ice_white)
+            material: silk(color: palette.ice_white, dna: hydro_wave_silk, dna_scale: 1.5)
             trim(edges.top): gold_piping(color: palette.silver, width: 6mm)
         }
         layer 2 "duelist_shorts" {
             type: fitted_shorts(length: mid_thigh, cuff_fold: true)
-            material: leather_matte(color: palette.midnight)
+            material: leather_matte(color: palette.midnight, dna: gothic_lace, dna_scale: 1.8)
         }
         layer 3 "asymmetric_vest" {
             type: structured_vest(cut: cropped_asymmetric)
-            material: velvet(color: palette.frost_blue)
+            material: velvet(color: palette.frost_blue, dna: hydro_wave_silk, dna_scale: 1.8)
             trim(edges.top): gold_piping(color: palette.silver, width: 5mm)
         }
         layer 4 "shoulder_cape" {
             attach_to: back.scapula_center
             type: draped_cape(coverage: half_left, length: knee_level)
-            material: silk(color: palette.midnight)
+            material: silk(color: palette.midnight, dna: amphoreus_silk, dna_scale: 1.6)
             physics: bone_chain(segments: 4, stiffness: 0.28)
         }
         sleeves {
             symmetry: mirrored
             type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
-            material: silk(color: palette.ice_white)
+            material: silk(color: palette.ice_white, dna: amphoreus_silk, dna_scale: 1.5)
         }
         legwear {
             symmetry: mirrored

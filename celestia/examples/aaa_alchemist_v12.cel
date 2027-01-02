@@ -19,6 +19,7 @@ character "AAA_Dendro_Alchemist_v12" {
         blush_zones: [cheeks, nose_tip, shoulders, knees] (intensity: 0.35, tint: #FF7B6B)
 
         eyes {
+            dna: dendro_lotus
             shape: sharp_upturned
             slant: 6deg
             iris_dome_depth: 1.8mm
@@ -55,19 +56,19 @@ character "AAA_Dendro_Alchemist_v12" {
         neckwear { type: alchemist_cravat(color: palette.secondary, gem_color: #4DFF91) }
         layer 1 "ivory_bodice" {
             type: wrap_bodice(top: sweetheart, bottom: natural_waist)
-            material: silk(color: palette.ivory, outline: #5C4033)
+            material: silk(color: palette.ivory, outline: #5C4033, dna: amphoreus_silk, dna_scale: 1.5)
             trim(edges.top): gold_piping(color: palette.gold, width: 7mm)
         }
         layer 2 "emerald_vest" {
             type: structured_vest(cut: cropped_asymmetric)
-            material: leather_matte(color: palette.secondary)
+            material: leather_matte(color: palette.secondary, dna: dendro_botanical, dna_scale: 1.6)
             cutout(chest.sternum): diamond(size: 5cm)
             trim(edges.top): gold_piping(color: palette.gold, width: 5mm)
         }
         layer 3 "alchemist_coat_tails" {
             attach_to: waist.back
             type: split_swallowtail(count: 2, length: knee_level, flare: 0.70)
-            material: silk(color: palette.primary, lining_color: palette.lining_plum)
+            material: silk(color: palette.primary, lining_color: palette.lining_plum, dna: dendro_botanical, dna_scale: 2.0)
             contact_shadow_on_lower: 6mm
             ornament_at(waist.back): rigid_metal_brooch(shape: rhombus_vision, gem_color: #4DFF91)
             physics: bone_chain(segments: 4, stiffness: 0.30)
@@ -75,7 +76,7 @@ character "AAA_Dendro_Alchemist_v12" {
         sleeves {
             symmetry: mirrored
             type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
-            material: silk(color: palette.primary)
+            material: silk(color: palette.primary, dna: amphoreus_silk, dna_scale: 1.5)
         }
         legwear {
             symmetry: mirrored

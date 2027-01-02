@@ -35,10 +35,16 @@
   - **Scores Critic Bot:** `Hydro` **95 → 97/100**, `Cryo` **95/100**, `Alchemist` **98/100**, `Ronin` **90 → 96/100**.
 
 
-- [ ] **Wave 4 (`v2.1`) — Nuevas Primitivas de Sastrería AAA (`layered_ruffle_skirt`, `epaulet_pauldrons`, `waist_corset_belt`)**
+- [x] **Wave 3.5 (`v2.1`) — Nano Banana Fabric & Eye DNA Multi-Canal (`celestia_dna_pack.cdna`) + 20 Compuertas**
+  - 5 hojas maestras Nano Banana (`dendro_botanical`, `hydro_wave_silk`, `celestial_star`, `dendro_lotus`, `electro_diamond`) + 5 bundles existentes de `hoyo-fabric-dna` empaquetados en `celestia/data/celestia_dna_pack.cdna` (`1,114,688 B`, CRC32 `0xDC03B863`, **7/7** telas y **3/3** ojos `qa_pass=True`).
+  - Exportación multi-canal directa a `bin` (`Atlas 512² RGB8` + `FaceSDF 128² Gray16` + `ILM 256² RGBA8` + `Normal 256² RGB8`), Slice-by-8 CRC32, cacheo de `eval_torso` en `build_wrap_layer_mesh`, factorización 1D SDF128 y pulido OKLab `silk_satin`.
+  - **QA verificado (`v2.1`):** `50/50` ASan+UBSan (`crashes=0`), `7/7 Goals`, **`20/20`** (`GATE_DNA_MULTICHANNEL`) en los 6 targets, `ir_blake3=636bb4f260a4dd7c...`, `out_blake3=cd8f6e62a48a7d58...`, `avx2+fma=23.13ms`, `vulkan_fallback=23.30ms`.
+  - **Scores Critic Bot:** `Alchemist` **100/100**, `Hydro` **99/100**, `Ronin` **98/100**, `Cryo` **97/100**.
+
+- [ ] **Wave 4 (`v2.2`) — Nuevas Primitivas de Sastrería AAA (`layered_ruffle_skirt`, `epaulet_pauldrons`, `waist_corset_belt`)**
   - Implementar los 3 bloques nuevos en `celc.c` (parser `.cel`, parser JSON, emisor canónico, constructores 3D sin intercalar submeshes, auto-skinning rígido/elástico).
   - Sincronizar en `emit_dual_schemas` (`.gbnf` + `.schema.json`) y `PROMPT_KIT.md`.
-  - Verificar `18/18` gates y `7/7 Goals` + renders PNG de showcase.
+  - Verificar `20/20` gates y `7/7 Goals` + renders PNG de showcase.
 
 - [ ] **Wave 5 (`v2.2`) — 2 Nuevos Personajes Insignia (8 Targets Verificados)**
   - Crear `celestia/examples/pyro_valkyrie_lancer.cel` (usando `epaulet_pauldrons`, `waist_corset_belt`, `archon_tiara`, `silk_choker`).

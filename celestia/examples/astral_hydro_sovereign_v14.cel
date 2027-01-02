@@ -21,6 +21,7 @@ character "Astral_Hydro_Sovereign_v14" {
         blush_zones: [cheeks, nose_tip, shoulders, knees] (intensity: 0.30, tint: #FF8C8C)
 
         eyes {
+            dna: celestial_star
             shape: sharp_upturned
             slant: 6deg
             iris_dome_depth: 1.9mm
@@ -57,31 +58,31 @@ character "Astral_Hydro_Sovereign_v14" {
         neckwear { type: silk_choker(color: palette.abyss_navy, gem_color: palette.astral_cyan) }
         layer 1 "ivory_bodice" {
             type: wrap_bodice(top: sweetheart, bottom: natural_waist)
-            material: silk(color: palette.ivory_silk, lining_color: palette.lining_indigo)
+            material: silk(color: palette.ivory_silk, lining_color: palette.lining_indigo, dna: amphoreus_silk, dna_scale: 1.5)
             trim(edges.top): gold_piping(color: palette.gold_regalia, width: 7mm)
         }
         layer 2 "hydro_pleated_skirt" {
             type: pleated_skirt(pleats: 20, length: mid_thigh, flare: 0.60)
-            material: silk(color: palette.abyss_navy, lining_color: palette.lining_indigo)
+            material: silk(color: palette.abyss_navy, lining_color: palette.lining_indigo, dna: hydro_wave_silk, dna_scale: 2.0)
             trim(edges.top): gold_piping(color: palette.gold_regalia, width: 5mm)
         }
         layer 3 "sovereign_vest" {
             type: structured_vest(cut: cropped_asymmetric)
-            material: velvet(color: palette.hydro_azure, lining_color: palette.lining_indigo)
+            material: velvet(color: palette.hydro_azure, lining_color: palette.lining_indigo, dna: celestial_brocade, dna_scale: 1.6)
             cutout(chest.sternum): teardrop(size: 5cm)
             trim(edges.top): gold_piping(color: palette.gold_regalia, width: 5mm)
         }
         layer 4 "hydro_swallowtails" {
             attach_to: waist.back
             type: split_swallowtail(count: 2, length: knee_level, flare: 0.72)
-            material: silk(color: palette.abyss_navy, lining_color: palette.hydro_azure)
+            material: silk(color: palette.abyss_navy, lining_color: palette.hydro_azure, dna: celestial_brocade, dna_scale: 2.0)
             ornament_at(waist.back): rigid_metal_brooch(shape: rhombus_vision, gem_color: #6CE5FF)
             physics: bone_chain(segments: 4, stiffness: 0.28)
         }
         sleeves {
             symmetry: mirrored
             type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
-            material: silk(color: palette.ivory_silk)
+            material: silk(color: palette.ivory_silk, dna: amphoreus_silk, dna_scale: 1.5)
         }
         legwear {
             symmetry: mirrored

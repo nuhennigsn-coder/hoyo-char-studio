@@ -883,12 +883,77 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
                 )
             )
 
+    # Gate 20: Multi-Channel Fabric & Eye DNA Textures (Atlas, SDF16, ILM RGBA8, Normal RGB8)
+    dna_mats = [m for m in materials if (m.get("extras") or {}).get("celestiaDna")]
+    if not dna_mats:
+        results.append(("GATE_DNA_MULTICHANNEL", True, "no celestiaDna materials (legacy pass)"))
+    else:
+        images = gltf.get("images") or []
+        ilm_ok = False
+        nrm_ok = False
+        ilm_std = 0.0
+        nrm_std = 0.0
+        if len(images) >= 4:
+            def _png_bytes(idx: int) -> bytes:
+                bv_i = images[idx].get("bufferView")
+                if bv_i is None:
+                    return b""
+                bv = gltf["bufferViews"][bv_i]
+                o = bv.get("byteOffset", 0)
+                return bin_data[o : o + bv["byteLength"]]
+
+            def _stored_png_std(png_b: bytes, expect_ctype: int) -> tuple[bool, float]:
+                if len(png_b) < 33 or png_b[:8] != b"\x89PNG\r\n\x1a\n" or png_b[12:16] != b"IHDR":
+                    return False, 0.0
+                w_p, h_p, bd_p, ct_p = struct.unpack_from(">IIBB", png_b, 16)
+                if bd_p != 8 or ct_p != expect_ctype or w_p < 64 or h_p < 64:
+                    return False, 0.0
+                import zlib as _zlib
+                pos = 8
+                idat = []
+                while pos + 8 <= len(png_b):
+                    clen, tag = struct.unpack_from(">I4s", png_b, pos)
+                    pos += 8
+                    if tag == b"IDAT":
+                        idat.append(png_b[pos : pos + clen])
+                    pos += clen + 4
+                if not idat:
+                    return False, 0.0
+                raw = _zlib.decompress(b"".join(idat))
+                bpp = 4 if expect_ctype == 6 else 3
+                # Subsample stride for speed
+                vals = []
+                stride = 1 + w_p * bpp
+                for py in range(0, h_p, 4):
+                    base = py * stride + 1
+                    for px in range(0, w_p, 4):
+                        si = base + px * bpp
+                        vals.append(raw[si] + raw[si + 1] + raw[si + 2])
+                if len(vals) < 16:
+                    return False, 0.0
+                mu = sum(vals) / len(vals)
+                var = sum((v - mu) ** 2 for v in vals) / len(vals)
+                return True, math.sqrt(var)
+
+            ilm_hdr_ok, ilm_std = _stored_png_std(_png_bytes(2), 6)
+            nrm_hdr_ok, nrm_std = _stored_png_std(_png_bytes(3), 2)
+            ilm_ok = (images[2].get("name") == "CelestiaILM") and ilm_hdr_ok and (ilm_std > 2.0)
+            nrm_ok = (images[3].get("name") == "CelestiaNormal") and nrm_hdr_ok and (nrm_std > 1.0)
+        g20_ok = (len(images) >= 4) and ilm_ok and nrm_ok
+        results.append(
+            (
+                "GATE_DNA_MULTICHANNEL",
+                g20_ok,
+                f"dna_mats={len(dna_mats)}, images={len(images)}/4, ilm_ok={ilm_ok}(std={ilm_std:.2f}), nrm_ok={nrm_ok}(std={nrm_std:.2f})",
+            )
+        )
+
     all_pass = all(ok for _, ok, _ in results)
     return all_pass, results
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="cel-audit: 19-Gate Quantitative QA for CelestiaDSL")
+    ap = argparse.ArgumentParser(description="cel-audit: 20-Gate Quantitative QA for CelestiaDSL")
     ap.add_argument("vrm", type=Path, help="Input .vrm or .glb file")
     ap.add_argument(
         "--base-mesh",

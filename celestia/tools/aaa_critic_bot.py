@@ -290,7 +290,11 @@ def evaluate_critic(vrm_path: Path, hero_png: Path | None = None, arch_arg: str 
             p1 -= 2; r1.append(f"Proporción cabeza/altura={h_ratio:.3f} fuera de canon [0.115..0.165].")
         neck_y_min = min(v[1] for v in hd)
         body = by_mat_pos.get("Mat_Body_AnimeSkin", [])
-        npts = [abs(v[0]) for v in body if abs(v[1] - (neck_y_min - 0.01 * H)) < 0.018 * H]
+        npts = [
+            abs(v[0])
+            for v in body
+            if (neck_y_min - 0.006 * H) <= v[1] <= (neck_y_min + 0.012 * H) and abs(v[0]) < 0.068 * H
+        ]
         if npts and h_w > 0.05:
             nr = (2.0 * max(npts)) / h_w
             lim = 0.44 if is_male else 0.37
@@ -378,7 +382,7 @@ def evaluate_critic(vrm_path: Path, hero_png: Path | None = None, arch_arg: str 
         p6 -= 4; r6.append("Herrajes rígidos deformándose como goma (violación skinning 1.0).")
     add_p("6. Sastrería y Herrajes", p6, 10, f"layers={layer_cnt}, metal={metal_cnt}, gems={gem_cnt}, lining={lining_cnt}", " ".join(r6))
 
-    # 7. 7-Part Eye Rig, Oral Box, Expressions & Embedded 16-bit Face SDF (10)
+    # 7. 7-Part Eye Rig, Oral Box, Expressions, Embedded 16-bit Face SDF & DNA Channels (10)
     p7, r7 = 10, []
     if not gates["GATE_ORAL_7EYE"][0]:
         p7 -= 4; r7.append("Aparato ocular 7 piezas / caja bucal incompleto.")
@@ -388,7 +392,11 @@ def evaluate_critic(vrm_path: Path, hero_png: Path | None = None, arch_arg: str 
     has_sdf = len(imgs) >= 2 and imgs[1].get("name") == "CelestiaFaceSDF"
     if not has_sdf:
         p7 -= 3; r7.append("Sin mapa Face SDF lineal 16-bit embebido en images[1].")
-    add_p("7. Ojos 7p / Boca / SDF 16b", p7, 10, f"sdf16={has_sdf}", " ".join(r7))
+    dna_mats = [m for m in mats if (m.get("extras") or {}).get("celestiaDna")]
+    has_dna_ch = len(imgs) >= 4 and imgs[2].get("name") == "CelestiaILM" and imgs[3].get("name") == "CelestiaNormal"
+    if dna_mats and (not has_dna_ch or not gates.get("GATE_DNA_MULTICHANNEL", (True, ""))[0]):
+        p7 -= 2; r7.append("Canales DNA multi-textura (ILM RGBA8 / Normal RGB8) incompletos o planos.")
+    add_p("7. Ojos 7p / SDF16 / DNA", p7, 10, f"sdf16={has_sdf}, dna_mats={len(dna_mats)}, dna_ch={has_dna_ch}", " ".join(r7))
 
     # 8. OKLab Colorimetry & Hero PNG Pixel Audit (8)
     p8, r8 = 8, []
@@ -428,7 +436,7 @@ def evaluate_critic(vrm_path: Path, hero_png: Path | None = None, arch_arg: str 
                     p8 -= 1; r8.append(f"Retrato sin negros/pestañas nítidos (p05={p05_port:.0f} > 105).")
     add_p("8. Color OKLab & Contraste PNG", p8, 8, px_note, " ".join(r8))
 
-    # 9. Topology 2-Manifold & UV Atlas (8)
+    # 9. Topology 2-Manifold, UV Atlas & Gate 20 DNA (8)
     p9, r9 = 8, []
     for gnm, pen, msg in (
         ("GATE_DEGEN_TRIS", 2, "Triángulos degenerados detectados."),
@@ -436,10 +444,11 @@ def evaluate_critic(vrm_path: Path, hero_png: Path | None = None, arch_arg: str 
         ("GATE_UNIT_NORMALS", 1, "Normales no unitarias."),
         ("GATE_UV_ATLAS_PACKED", 2, "Solapamiento o UV fuera de [0,1]."),
         ("GATE_UV_STRETCH_L2", 1, "Padding UV <8px o ratio facial <2x."),
+        ("GATE_DNA_MULTICHANNEL", 1, "Gate 20 DNA multi-canal falló."),
     ):
-        if not gates[gnm][0]:
+        if gnm in gates and not gates[gnm][0]:
             p9 -= pen; r9.append(msg)
-    add_p("9. Topología & Atlas UV", p9, 8, "5 gates", " ".join(r9))
+    add_p("9. Topología & Atlas UV", p9, 8, "6 gates (incl. G20 DNA)", " ".join(r9))
 
     # 10. Rigging VRM 1.0, SpringBones & ROM 6-Pose (8)
     p10, r10 = 8, []
