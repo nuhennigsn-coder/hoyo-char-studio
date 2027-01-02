@@ -26,10 +26,14 @@
   - Actualizar `run_v14_goals_qa.py` y verificar `18/18` en todos los targets.
   - **QA verificado (`v1.9`):** `50/50` ASan+UBSan (`crashes=0`), `7/7 Goals`, **`18/18`** en los 6 targets (`43900` / `44044` / `42825` / `43704` / `46789` / `49357` tris), `GATE_POSE_SLEEVE_CLEARANCE` (`worst_delta=0.00mm`, `poke_bins=0`), `GATE_UV_STRETCH_L2` (`min_gap_px2048=16.00`, `face_area_ratio=2.53x`, `pos_uv_ratio=100.00%`), `GATE_SILHOUETTE_SYMMETRY` (`worst_mean_x=2.175mm`, `worst_bbox_asym=2.832mm`), `ir_blake3=cef05922d7531022...`, `out_blake3=bfb0ecf1c9db78f6...`, `avx2+fma=23.44ms`.
 
-- [ ] **Wave 3 (`v2.0`) — Iluminación SDF Facial de 16 bits Acoplada**
-  - Integrar la lectura del mapa **16-bit Linear Face SDF** embebido en el glTF (`images[1]`) dentro de `celestia/tools/render_turnaround.py`.
-  - Añadir flag `--sdf-turntable <out.png>` (tira horizontal de ángulos de sol `-60°, -30°, 0°, +30°, +60°` mostrando el barrido limpio de sombra facial estilo HoYoverse).
-  - Verificar ausencia de islas huérfanas y transición monótona en mejilla/puente nasal.
+- [x] **Wave 3 (`v2.0`) — Canon Forense 18-PMX + Bot Crítico AAA + SDF Facial 16-bit + Overhaul Visual**
+  - Extractor forense `celestia/tools/pmx_forensic_re.py` sobre **18 modelos PMX oficiales de HoYoverse** (`/tmp/anime_assets/pmx/`) + biblia RE de 38 PMX → `celestia/re/hoyoverse_forensic_canon.json`.
+  - Bot crítico despiadado `celestia/tools/aaa_critic_bot.py` (10 categorías / 100 pts) con puerta `--min-score`.
+  - **16-bit Linear Face SDF** embebido (`images[1]`, `CelestiaFaceSDF`, `128×128`) acoplado en `render_turnaround.py` + `--sdf-turntable` (`-60°..+60°`).
+  - Fixes visuales post-crítica: mangas `Sleeves_DetachedPuff` / `Sleeves_GoldTrim` (`poke_bins=0`, `worst=0.00mm` en pose contrapposto real en `GATE_POSE_SLEEVE_CLEARANCE`), raíces superiores de `BACKMASS_TWIN_TAILS` y 6 mechones laterales suavizadas, pantalones sastre completos para arquetipos masculinos (`Electro_Ronin_Male`), y Hair Angel-Ring reforzado (`0.16` → `0.22`).
+  - **QA verificado (`v2.0`):** `50/50` ASan+UBSan (`crashes=0`), `7/7 Goals`, **`19/19`** gates en los 6 targets (`44992` / `45136` / `43917` / `46812` / `47897` / `49489` tris), `ir_blake3=cef05922d7531022...`, `out_blake3=0ade29de4b481df6...`, `avx2+fma=24.57ms`, `emb_sdf16_ok=True`.
+  - **Scores Critic Bot:** `Hydro` **95 → 97/100**, `Cryo` **95/100**, `Alchemist` **98/100**, `Ronin` **90 → 96/100**.
+
 
 - [ ] **Wave 4 (`v2.1`) — Nuevas Primitivas de Sastrería AAA (`layered_ruffle_skirt`, `epaulet_pauldrons`, `waist_corset_belt`)**
   - Implementar los 3 bloques nuevos en `celc.c` (parser `.cel`, parser JSON, emisor canónico, constructores 3D sin intercalar submeshes, auto-skinning rígido/elástico).

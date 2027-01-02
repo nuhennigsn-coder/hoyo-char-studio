@@ -1,0 +1,716 @@
+{
+  "pmx_models_analyzed": 18,
+  "skipped": [
+    "Tsaritsa"
+  ],
+  "scale_m_per_mmd": 0.08,
+  "cloth_re_bible_38pmx": {
+    "source_models": 38,
+    "total_tris": 1262152,
+    "cloth_hw_pct": 60.49,
+    "hair_pct": 13.64,
+    "face_eye_pct": 15.58,
+    "skin_pct": 10.29
+  },
+  "archetype_medians": {
+    "medium_female": {
+      "n": 4,
+      "height_m": 1.6444,
+      "tris": 34570.5,
+      "neck_y_norm": 0.8222,
+      "hips_y_norm": 0.6246,
+      "leg_ratio": 0.5786,
+      "shoulder_x_norm": 0.0612,
+      "head_h_norm": 0.0799,
+      "head_w_over_h": 1.4685,
+      "head_d_over_h": 0.6515,
+      "hair_rx_over_head_rx": 1.25,
+      "eye_h_over_head_h": 0.411,
+      "intercanthal_ratio": 0.6275,
+      "waist_half_w": 0.1512,
+      "hip_half_w": 0.1505
+    },
+    "medium_male": {
+      "n": 2,
+      "height_m": 1.6463,
+      "tris": 25081.0,
+      "neck_y_norm": 0.8239,
+      "hips_y_norm": 0.607,
+      "leg_ratio": 0.5575,
+      "shoulder_x_norm": 0.0824,
+      "head_h_norm": 0.128,
+      "head_w_over_h": 1.0855,
+      "head_d_over_h": 0.8785,
+      "hair_rx_over_head_rx": 1.25,
+      "eye_h_over_head_h": 0.1935,
+      "intercanthal_ratio": 0.5375,
+      "waist_half_w": 0.0738,
+      "hip_half_w": 0.0769
+    },
+    "short_female": {
+      "n": 2,
+      "height_m": 1.2993,
+      "tris": 30011.5,
+      "neck_y_norm": 0.7663,
+      "hips_y_norm": 0.5563,
+      "leg_ratio": 0.4935,
+      "shoulder_x_norm": 0.065,
+      "head_h_norm": 0.2337,
+      "head_w_over_h": 0.8175,
+      "head_d_over_h": 0.9465,
+      "hair_rx_over_head_rx": 1.25,
+      "eye_h_over_head_h": 0.17,
+      "intercanthal_ratio": 0.7265,
+      "waist_half_w": 0.2664,
+      "hip_half_w": 0.266
+    },
+    "tall_female": {
+      "n": 3,
+      "height_m": 1.7394,
+      "tris": 44425.0,
+      "neck_y_norm": 0.8328,
+      "hips_y_norm": 0.6386,
+      "leg_ratio": 0.5934,
+      "shoulder_x_norm": 0.0585,
+      "head_h_norm": 0.0763,
+      "head_w_over_h": 1.813,
+      "head_d_over_h": 0.683,
+      "hair_rx_over_head_rx": 1.23,
+      "eye_h_over_head_h": 0.318,
+      "intercanthal_ratio": 0.604,
+      "waist_half_w": 0.1083,
+      "hip_half_w": 0.1059
+    },
+    "tall_male": {
+      "n": 7,
+      "height_m": 1.7587,
+      "tris": 39360.0,
+      "neck_y_norm": 0.8261,
+      "hips_y_norm": 0.6154,
+      "leg_ratio": 0.5606,
+      "shoulder_x_norm": 0.0892,
+      "head_h_norm": 0.0525,
+      "head_w_over_h": 1.04,
+      "head_d_over_h": 0.748,
+      "hair_rx_over_head_rx": 1.25,
+      "eye_h_over_head_h": 0.308,
+      "intercanthal_ratio": 0.422,
+      "waist_half_w": 0.1183,
+      "hip_half_w": 0.101
+    }
+  },
+  "models": [
+    {
+      "model": "Acheron",
+      "pmx_file": "Acheron.pmx",
+      "archetype": "tall_female",
+      "height_m": 1.7519,
+      "verts_used": 28266,
+      "tris": 44425,
+      "materials": 34,
+      "bones": 359,
+      "landmarks_norm": {
+        "head_y": 0.872,
+        "neck_y": 0.8328,
+        "chest_y": 0.7045,
+        "spine_y": 0.6368,
+        "hips_y": 0.6335,
+        "leg_ratio": 0.5934,
+        "shoulder_x_norm": 0.0585,
+        "elbow_x_norm": 0.1638,
+        "hand_x_norm": 0.2651
+      },
+      "cranial": {
+        "head_h_norm": 0.0763,
+        "head_w_over_h": 1.808,
+        "head_d_over_h": 0.727,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.299,
+        "intercanthal_ratio": 0.734
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1841,
+        "waist_half_w": 0.1081,
+        "hip_half_w": 0.1051
+      }
+    },
+    {
+      "model": "Aglaea",
+      "pmx_file": "Aglaea.pmx",
+      "archetype": "tall_female",
+      "height_m": 1.7143,
+      "verts_used": 32798,
+      "tris": 54008,
+      "materials": 33,
+      "bones": 473,
+      "landmarks_norm": {
+        "head_y": 0.8694,
+        "neck_y": 0.8304,
+        "chest_y": 0.7218,
+        "spine_y": 0.6405,
+        "hips_y": 0.6386,
+        "leg_ratio": 0.5918,
+        "shoulder_x_norm": 0.0583,
+        "elbow_x_norm": 0.1632,
+        "hand_x_norm": 0.2641
+      },
+      "cranial": {
+        "head_h_norm": 0.0762,
+        "head_w_over_h": 1.813,
+        "head_d_over_h": 0.683,
+        "hair_rx_over_head_rx": 1.23,
+        "eye_h_over_head_h": 0.336,
+        "intercanthal_ratio": null
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1864,
+        "waist_half_w": 0.1083,
+        "hip_half_w": 0.1059
+      }
+    },
+    {
+      "model": "Anaxa",
+      "pmx_file": "Anaxa.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.7431,
+      "verts_used": 27669,
+      "tris": 42466,
+      "materials": 35,
+      "bones": 463,
+      "landmarks_norm": {
+        "head_y": 0.8823,
+        "neck_y": 0.84,
+        "chest_y": 0.7229,
+        "spine_y": 0.6187,
+        "hips_y": 0.6109,
+        "leg_ratio": 0.5606,
+        "shoulder_x_norm": 0.0911,
+        "elbow_x_norm": 0.1931,
+        "hand_x_norm": 0.2868
+      },
+      "cranial": {
+        "head_h_norm": 0.0525,
+        "head_w_over_h": 1.231,
+        "head_d_over_h": 0.89,
+        "hair_rx_over_head_rx": 2.283,
+        "eye_h_over_head_h": 0.361,
+        "intercanthal_ratio": 0.432
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1894,
+        "waist_half_w": 0.0772,
+        "hip_half_w": 0.0832
+      }
+    },
+    {
+      "model": "Argenti",
+      "pmx_file": "Argenti.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.8387,
+      "verts_used": 32503,
+      "tris": 41665,
+      "materials": 27,
+      "bones": 343,
+      "landmarks_norm": {
+        "head_y": 0.8862,
+        "neck_y": 0.8248,
+        "chest_y": 0.6819,
+        "spine_y": 0.6299,
+        "hips_y": 0.6232,
+        "leg_ratio": 0.5644,
+        "shoulder_x_norm": 0.085,
+        "elbow_x_norm": 0.1877,
+        "hand_x_norm": 0.2911
+      },
+      "cranial": {
+        "head_h_norm": 0.0477,
+        "head_w_over_h": 0.374,
+        "head_d_over_h": 0.289,
+        "hair_rx_over_head_rx": 10.462,
+        "eye_h_over_head_h": 0.359,
+        "intercanthal_ratio": 0.422
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.188,
+        "waist_half_w": 0.0714,
+        "hip_half_w": 0.0734
+      }
+    },
+    {
+      "model": "Arlan",
+      "pmx_file": "Arlan.pmx",
+      "archetype": "medium_male",
+      "height_m": 1.545,
+      "verts_used": 17557,
+      "tris": 21851,
+      "materials": 29,
+      "bones": 281,
+      "landmarks_norm": {
+        "head_y": 0.8682,
+        "neck_y": 0.8113,
+        "chest_y": 0.6629,
+        "spine_y": 0.6053,
+        "hips_y": 0.6025,
+        "leg_ratio": 0.5565,
+        "shoulder_x_norm": 0.0737,
+        "elbow_x_norm": 0.1711,
+        "hand_x_norm": 0.278
+      },
+      "cranial": {
+        "head_h_norm": 0.1887,
+        "head_w_over_h": 0.821,
+        "head_d_over_h": 0.992,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.132,
+        "intercanthal_ratio": 0.472
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1995,
+        "waist_half_w": 0.0684,
+        "hip_half_w": 0.0746
+      }
+    },
+    {
+      "model": "Asta",
+      "pmx_file": "Asta.pmx",
+      "archetype": "medium_female",
+      "height_m": 1.6379,
+      "verts_used": 26745,
+      "tris": 32869,
+      "materials": 23,
+      "bones": 694,
+      "landmarks_norm": {
+        "head_y": 0.8762,
+        "neck_y": 0.8299,
+        "chest_y": 0.7367,
+        "spine_y": 0.6879,
+        "hips_y": 0.6828,
+        "leg_ratio": 0.5907,
+        "shoulder_x_norm": 0.0616,
+        "elbow_x_norm": 0.1697,
+        "hand_x_norm": 0.2606
+      },
+      "cranial": {
+        "head_h_norm": 0.143,
+        "head_w_over_h": 0.982,
+        "head_d_over_h": 0.644,
+        "hair_rx_over_head_rx": 1.227,
+        "eye_h_over_head_h": 0.219,
+        "intercanthal_ratio": 0.551
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1635,
+        "waist_half_w": 0.1563,
+        "hip_half_w": 0.155
+      }
+    },
+    {
+      "model": "Aventurine",
+      "pmx_file": "Aventurine.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.7156,
+      "verts_used": 28309,
+      "tris": 39360,
+      "materials": 38,
+      "bones": 370,
+      "landmarks_norm": {
+        "head_y": 0.881,
+        "neck_y": 0.8387,
+        "chest_y": 0.6686,
+        "spine_y": 0.6178,
+        "hips_y": 0.6154,
+        "leg_ratio": 0.5598,
+        "shoulder_x_norm": 0.0909,
+        "elbow_x_norm": 0.1928,
+        "hand_x_norm": 0.2864
+      },
+      "cranial": {
+        "head_h_norm": 0.0743,
+        "head_w_over_h": 1.04,
+        "head_d_over_h": 0.748,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.286,
+        "intercanthal_ratio": 0.437
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.2002,
+        "waist_half_w": 0.1195,
+        "hip_half_w": 0.1172
+      }
+    },
+    {
+      "model": "Bailu",
+      "pmx_file": "Bailu.pmx",
+      "archetype": "short_female",
+      "height_m": 1.2128,
+      "verts_used": 23687,
+      "tris": 33346,
+      "materials": 33,
+      "bones": 548,
+      "landmarks_norm": {
+        "head_y": 0.7597,
+        "neck_y": 0.7163,
+        "chest_y": 0.5716,
+        "spine_y": 0.4982,
+        "hips_y": 0.4955,
+        "leg_ratio": 0.4286,
+        "shoulder_x_norm": 0.0681,
+        "elbow_x_norm": 0.1656,
+        "hand_x_norm": 0.2531
+      },
+      "cranial": {
+        "head_h_norm": 0.2836,
+        "head_w_over_h": 0.697,
+        "head_d_over_h": 0.895,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.156,
+        "intercanthal_ratio": 0.627
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.2662,
+        "waist_half_w": 0.2864,
+        "hip_half_w": 0.2855
+      }
+    },
+    {
+      "model": "BlackSwan",
+      "pmx_file": "Black Swan.pmx",
+      "archetype": "tall_female",
+      "height_m": 1.7394,
+      "verts_used": 25698,
+      "tris": 38381,
+      "materials": 24,
+      "bones": 383,
+      "landmarks_norm": {
+        "head_y": 0.8733,
+        "neck_y": 0.834,
+        "chest_y": 0.6811,
+        "spine_y": 0.6436,
+        "hips_y": 0.6402,
+        "leg_ratio": 0.594,
+        "shoulder_x_norm": 0.0587,
+        "elbow_x_norm": 0.1642,
+        "hand_x_norm": 0.2658
+      },
+      "cranial": {
+        "head_h_norm": 0.0765,
+        "head_w_over_h": 1.819,
+        "head_d_over_h": 0.55,
+        "hair_rx_over_head_rx": 0.996,
+        "eye_h_over_head_h": 0.318,
+        "intercanthal_ratio": 0.474
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1766,
+        "waist_half_w": 0.1789,
+        "hip_half_w": 0.1766
+      }
+    },
+    {
+      "model": "Blade",
+      "pmx_file": "Blade.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.8975,
+      "verts_used": 22360,
+      "tris": 27429,
+      "materials": 24,
+      "bones": 515,
+      "landmarks_norm": {
+        "head_y": 0.8875,
+        "neck_y": 0.8261,
+        "chest_y": 0.6862,
+        "spine_y": 0.611,
+        "hips_y": 0.6082,
+        "leg_ratio": 0.5649,
+        "shoulder_x_norm": 0.0861,
+        "elbow_x_norm": 0.191,
+        "hand_x_norm": 0.2973
+      },
+      "cranial": {
+        "head_h_norm": 0.0403,
+        "head_w_over_h": 1.648,
+        "head_d_over_h": 0.058,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.308,
+        "intercanthal_ratio": 0.446
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.0984,
+        "waist_half_w": 0.1183,
+        "hip_half_w": 0.1198
+      }
+    },
+    {
+      "model": "Boothill",
+      "pmx_file": "Boothill.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.9285,
+      "verts_used": 37026,
+      "tris": 48693,
+      "materials": 41,
+      "bones": 354,
+      "landmarks_norm": {
+        "head_y": 0.8762,
+        "neck_y": 0.8155,
+        "chest_y": 0.7121,
+        "spine_y": 0.6093,
+        "hips_y": 0.606,
+        "leg_ratio": 0.5582,
+        "shoulder_x_norm": 0.084,
+        "elbow_x_norm": 0.1855,
+        "hand_x_norm": 0.2877
+      },
+      "cranial": {
+        "head_h_norm": 0.0489,
+        "head_w_over_h": 1.208,
+        "head_d_over_h": 1.055,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.37,
+        "intercanthal_ratio": 0.418
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1749,
+        "waist_half_w": 0.1448,
+        "hip_half_w": 0.1257
+      }
+    },
+    {
+      "model": "Bronya",
+      "pmx_file": "Bronya.pmx",
+      "archetype": "medium_female",
+      "height_m": 1.651,
+      "verts_used": 30683,
+      "tris": 36272,
+      "materials": 33,
+      "bones": 395,
+      "landmarks_norm": {
+        "head_y": 0.8754,
+        "neck_y": 0.8294,
+        "chest_y": 0.7365,
+        "spine_y": 0.6386,
+        "hips_y": 0.6357,
+        "leg_ratio": 0.591,
+        "shoulder_x_norm": 0.0608,
+        "elbow_x_norm": 0.1738,
+        "hand_x_norm": 0.2694
+      },
+      "cranial": {
+        "head_h_norm": 0.0554,
+        "head_w_over_h": 1.585,
+        "head_d_over_h": 0.304,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.437,
+        "intercanthal_ratio": 0.726
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1869,
+        "waist_half_w": 0.146,
+        "hip_half_w": 0.146
+      }
+    },
+    {
+      "model": "Caelus",
+      "pmx_file": "Caelus.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.7289,
+      "verts_used": 22751,
+      "tris": 32995,
+      "materials": 27,
+      "bones": 340,
+      "landmarks_norm": {
+        "head_y": 0.8818,
+        "neck_y": 0.8395,
+        "chest_y": 0.7017,
+        "spine_y": 0.6186,
+        "hips_y": 0.6164,
+        "leg_ratio": 0.5606,
+        "shoulder_x_norm": 0.0909,
+        "elbow_x_norm": 0.1928,
+        "hand_x_norm": 0.2864
+      },
+      "cranial": {
+        "head_h_norm": 0.1605,
+        "head_w_over_h": 0.85,
+        "head_d_over_h": 0.934,
+        "hair_rx_over_head_rx": 0.974,
+        "eye_h_over_head_h": 0.127,
+        "intercanthal_ratio": 0.414
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.198,
+        "waist_half_w": 0.0798,
+        "hip_half_w": 0.084
+      }
+    },
+    {
+      "model": "Castorice",
+      "pmx_file": "Castorice.pmx",
+      "archetype": "medium_female",
+      "height_m": 1.7445,
+      "verts_used": 34870,
+      "tris": 52293,
+      "materials": 35,
+      "bones": 513,
+      "landmarks_norm": {
+        "head_y": 0.8287,
+        "neck_y": 0.7849,
+        "chest_y": 0.6799,
+        "spine_y": 0.6099,
+        "hips_y": 0.6067,
+        "leg_ratio": 0.5589,
+        "shoulder_x_norm": 0.0582,
+        "elbow_x_norm": 0.1603,
+        "hand_x_norm": 0.2462
+      },
+      "cranial": {
+        "head_h_norm": 0.0722,
+        "head_w_over_h": 1.911,
+        "head_d_over_h": 0.659,
+        "hair_rx_over_head_rx": 1.438,
+        "eye_h_over_head_h": 0.385,
+        "intercanthal_ratio": 0.581
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1597,
+        "waist_half_w": 0.1303,
+        "hip_half_w": 0.1323
+      }
+    },
+    {
+      "model": "Clara",
+      "pmx_file": "Clara.pmx",
+      "archetype": "short_female",
+      "height_m": 1.3857,
+      "verts_used": 19766,
+      "tris": 26677,
+      "materials": 21,
+      "bones": 603,
+      "landmarks_norm": {
+        "head_y": 0.857,
+        "neck_y": 0.8163,
+        "chest_y": 0.7201,
+        "spine_y": 0.62,
+        "hips_y": 0.6171,
+        "leg_ratio": 0.5584,
+        "shoulder_x_norm": 0.062,
+        "elbow_x_norm": 0.1732,
+        "hand_x_norm": 0.2816
+      },
+      "cranial": {
+        "head_h_norm": 0.1837,
+        "head_w_over_h": 0.938,
+        "head_d_over_h": 0.998,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.184,
+        "intercanthal_ratio": 0.826
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.2455,
+        "waist_half_w": 0.2464,
+        "hip_half_w": 0.2464
+      }
+    },
+    {
+      "model": "DanHeng",
+      "pmx_file": "Dan Heng.pmx",
+      "archetype": "medium_male",
+      "height_m": 1.7477,
+      "verts_used": 23481,
+      "tris": 28311,
+      "materials": 23,
+      "bones": 350,
+      "landmarks_norm": {
+        "head_y": 0.8785,
+        "neck_y": 0.8365,
+        "chest_y": 0.7198,
+        "spine_y": 0.6144,
+        "hips_y": 0.6115,
+        "leg_ratio": 0.5584,
+        "shoulder_x_norm": 0.091,
+        "elbow_x_norm": 0.1971,
+        "hand_x_norm": 0.2961
+      },
+      "cranial": {
+        "head_h_norm": 0.0674,
+        "head_w_over_h": 1.35,
+        "head_d_over_h": 0.765,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.255,
+        "intercanthal_ratio": 0.603
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1941,
+        "waist_half_w": 0.0793,
+        "hip_half_w": 0.0793
+      }
+    },
+    {
+      "model": "DanHengIL",
+      "pmx_file": "Dan Heng.pmx",
+      "archetype": "tall_male",
+      "height_m": 1.7587,
+      "verts_used": 23239,
+      "tris": 33112,
+      "materials": 27,
+      "bones": 341,
+      "landmarks_norm": {
+        "head_y": 0.8647,
+        "neck_y": 0.8232,
+        "chest_y": 0.7085,
+        "spine_y": 0.6564,
+        "hips_y": 0.648,
+        "leg_ratio": 0.5497,
+        "shoulder_x_norm": 0.0892,
+        "elbow_x_norm": 0.189,
+        "hand_x_norm": 0.2808
+      },
+      "cranial": {
+        "head_h_norm": 0.1482,
+        "head_w_over_h": 0.762,
+        "head_d_over_h": 0.519,
+        "hair_rx_over_head_rx": 1.193,
+        "eye_h_over_head_h": 0.118,
+        "intercanthal_ratio": 0.419
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1916,
+        "waist_half_w": 0.1892,
+        "hip_half_w": 0.101
+      }
+    },
+    {
+      "model": "Ganyu",
+      "pmx_file": "甘雨.pmx",
+      "archetype": "medium_female",
+      "height_m": 1.5924,
+      "verts_used": 16269,
+      "tris": 21111,
+      "materials": 19,
+      "bones": 275,
+      "landmarks_norm": {
+        "head_y": 0.8478,
+        "neck_y": 0.815,
+        "chest_y": 0.6979,
+        "spine_y": 0.6222,
+        "hips_y": 0.6135,
+        "leg_ratio": 0.5664,
+        "shoulder_x_norm": 0.0651,
+        "elbow_x_norm": 0.1675,
+        "hand_x_norm": 0.2547
+      },
+      "cranial": {
+        "head_h_norm": 0.0877,
+        "head_w_over_h": 1.352,
+        "head_d_over_h": 0.904,
+        "hair_rx_over_head_rx": 1.25,
+        "eye_h_over_head_h": 0.456,
+        "intercanthal_ratio": 0.674
+      },
+      "torso_norm": {
+        "shoulder_half_w": 0.1727,
+        "waist_half_w": 0.2031,
+        "hip_half_w": 0.2049
+      }
+    }
+  ]
+}

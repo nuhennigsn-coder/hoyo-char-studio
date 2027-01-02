@@ -47,6 +47,7 @@ character "Electro_Ronin_Male" {
     }
 
     outfit {
+        neckwear { type: silk_choker(color: palette.obsidian, gem_color: palette.electro_iris) }
         layer 1 "ronin_under_bodice" {
             type: wrap_bodice(top: high_mandarin, bottom: natural_waist)
             material: silk(color: palette.ivory, outline: #3E334B)
@@ -73,6 +74,11 @@ character "Electro_Ronin_Male" {
             symmetry: mirrored
             type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
             material: silk(color: palette.slate_silk)
+        }
+        legwear {
+            symmetry: mirrored
+            type: thigh_high_stockings(top_cut: straight, skin_squeeze: 0.2mm)
+            material: leather_matte(color: palette.obsidian)
         }
         footwear {
             symmetry: mirrored

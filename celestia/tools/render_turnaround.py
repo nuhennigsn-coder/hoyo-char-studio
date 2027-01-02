@@ -199,6 +199,74 @@ def _decode_glb_png_rgb(gltf: dict, bin_data: bytes) -> tuple[int, int, list[flo
     return (w, h, tex_r, tex_g, tex_b)
 
 
+def _decode_glb_png_gray16(gltf: dict, bin_data: bytes, img_index: int = 1) -> tuple[int, int, list[float]] | None:
+    """Decode embedded 16-bit linear grayscale PNG (Face SDF) from glTF images[img_index]."""
+    images = gltf.get("images")
+    if not images or img_index >= len(images):
+        return None
+    img = images[img_index]
+    bv_idx = img.get("bufferView")
+    if bv_idx is None:
+        return None
+    bv = gltf["bufferViews"][bv_idx]
+    off = bv.get("byteOffset", 0)
+    png = bin_data[off : off + bv["byteLength"]]
+    if len(png) < 24 or png[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    w = h = 0
+    idat_parts = []
+    while pos + 8 <= len(png):
+        clen, tag = struct.unpack_from(">I4s", png, pos)
+        pos += 8
+        cdata = png[pos : pos + clen]
+        pos += clen + 4
+        if tag == b"IHDR":
+            w, h, bitd, ctype, _, _, _ = struct.unpack_from(">IIBBBBB", cdata, 0)
+            if bitd != 16 or ctype != 0:
+                return None
+        elif tag == b"IDAT":
+            idat_parts.append(cdata)
+        elif tag == b"IEND":
+            break
+    if w <= 0 or h <= 0 or not idat_parts:
+        return None
+    raw = zlib.decompress(b"".join(idat_parts))
+    bpp = 2
+    stride = w * bpp
+    prev = bytearray(stride)
+    buf = [0.0] * (w * h)
+    inv_u16 = 1.0 / 65535.0
+    rp = 0
+    for py in range(h):
+        ftype = raw[rp]
+        rp += 1
+        row = bytearray(raw[rp : rp + stride])
+        rp += stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                up = prev[i]
+                ul = prev[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + _paeth(left, up, ul)) & 0xFF
+        prev = row
+        dst = py * w
+        for px in range(w):
+            si = px * 2
+            buf[dst + px] = ((row[si] << 8) | row[si + 1]) * inv_u16
+    return (w, h, buf)
+
+
 def _quat_from_euler_xyz(rx_deg: float, ry_deg: float, rz_deg: float) -> tuple[float, float, float, float]:
     rx = math.radians(rx_deg) * 0.5
     ry = math.radians(ry_deg) * 0.5
@@ -256,17 +324,18 @@ def _mat4_mul_col(a: list[float], b: list[float]) -> list[float]:
 
 
 _HERO_IDLE_POSE: dict[str, tuple[float, float, float]] = {
-    "spine": (0.0, 3.5, 1.2),
-    "chest": (0.0, 4.5, -1.0),
-    "neck": (-1.5, -3.5, 1.2),
-    "head": (-2.0, -7.5, 2.2),
     "leftShoulder": (0.0, 0.0, -6.0),
     "rightShoulder": (0.0, 0.0, 6.0),
-    "leftUpperArm": (3.0, -7.0, -52.0),
-    "rightUpperArm": (3.0, 7.0, 52.0),
-    "leftLowerArm": (0.0, -20.0, -6.0),
-    "rightLowerArm": (0.0, 20.0, 6.0),
-    "leftHand": (0.0, -6.0, -8.0),
+    "hips": (0.0, -4.0, 2.5),
+    "spine": (1.5, 3.0, -1.8),
+    "chest": (1.5, 3.5, -1.2),
+    "neck": (0.0, -2.0, 0.5),
+    "head": (2.0, -8.5, 2.2),
+    "leftUpperArm": (6.0, -10.0, -48.0),
+    "rightUpperArm": (2.0, 8.0, 54.0),
+    "leftLowerArm": (0.0, -34.0, -8.0),
+    "rightLowerArm": (0.0, 16.0, 6.0),
+    "leftHand": (0.0, -8.0, -10.0),
     "rightHand": (0.0, 6.0, 8.0),
     "leftIndexProximal": (0.0, 0.0, -10.0),
     "leftIndexIntermediate": (0.0, 0.0, -10.0),
@@ -422,7 +491,21 @@ def _load_prims(
 ):
     gltf, bin_data = _load_glb(path)
     atlas = _decode_glb_png_rgb(gltf, bin_data)
-    cel_bounds = gltf.get("asset", {}).get("extras", {}).get("celestiaBounds")
+    face_sdf = _decode_glb_png_gray16(gltf, bin_data, 1)
+    cel_bounds = dict(gltf.get("asset", {}).get("extras", {}).get("celestiaBounds") or {})
+    face_sdf_tile = None
+    for mat_d in gltf.get("materials", []):
+        if mat_d.get("name") == "Mat_Head_AnimeFace":
+            uvt = mat_d.get("extras", {}).get("celestiaFaceSdf", {}).get("uvTile")
+            if uvt and len(uvt) == 4:
+                face_sdf_tile = (float(uvt[0]), float(uvt[1]), float(uvt[2]), float(uvt[3]))
+            break
+    head_yaw_rad = 0.0
+    if pose_rot_map:
+        for bn in ("spine", "chest", "upperChest", "neck", "head"):
+            if bn in pose_rot_map:
+                head_yaw_rad += math.radians(pose_rot_map[bn][1])
+    cel_bounds["_sdf"] = (face_sdf, face_sdf_tile, head_yaw_rad)
     target_names: list[str] = gltf["meshes"][0].get("extras", {}).get("targetNames", [])
     expr_idx = -1
     if expression and expression.lower() != "neutral":
@@ -531,7 +614,9 @@ def _scene_bounds(prims) -> tuple[float, float]:
 
 def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy: float, y_focus: float,
                   sheet: bytearray, sheet_w: int, ox: int, oy: int, ssaa: int = 2,
-                  atlas=None, out_h: int | None = None) -> None:
+                  atlas=None, out_h: int | None = None,
+                  face_sdf=None, face_sdf_tile=None, head_yaw_rad: float = 0.0,
+                  sun_yaw_deg: float | None = None, ground_shadow: bool = False) -> None:
     sw = size
     sh = out_h if out_h is not None else size
     hi_w = sw * ssaa
@@ -542,12 +627,36 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
 
     rad = math.radians(yaw_deg)
     ca, sa = math.cos(rad), math.sin(rad)
-    # Normalized key light direction in view space (classic 3/4 HoYoverse front-top key)
-    lx, ly, lz = 0.34, 0.44, 0.83
+    # Normalized key light direction in view space (classic 3/4 HoYoverse front-top key, or custom world sun_yaw_deg)
+    if sun_yaw_deg is not None:
+        srad = math.radians(sun_yaw_deg)
+        ce = math.cos(math.radians(14.0))
+        se = math.sin(math.radians(14.0))
+        wlx, wly, wlz = math.sin(srad) * ce, se, math.cos(srad) * ce
+        lx = wlx * ca + wlz * sa
+        ly = wly
+        lz = -wlx * sa + wlz * ca
+    else:
+        lx, ly, lz = 0.34, 0.44, 0.83
     ll = math.sqrt(lx * lx + ly * ly + lz * lz)
     lx /= ll
     ly /= ll
     lz /= ll
+    # Head-local horizontal sun angle for 16-bit Linear Face SDF lookup
+    hrot = -(rad + head_yaw_rad)
+    ch, sh_r = math.cos(hrot), math.sin(hrot)
+    lx_head = lx * ch + lz * sh_r
+    lz_head = -lx * sh_r + lz * ch
+    tau_sdf = math.atan2(abs(lx_head), lz_head) / math.pi
+    mirror_sdf = lx_head < 0.0
+    use_face_sdf = (face_sdf is not None) and (face_sdf_tile is not None)
+    if use_face_sdf:
+        sdf_w, sdf_h, sdf_buf = face_sdf
+        sdf_wm1 = float(sdf_w - 1)
+        sdf_hm1 = float(sdf_h - 1)
+        f_u0, f_u1, f_v0, f_v1 = face_sdf_tile
+        inv_fuw = 1.0 / max(f_u1 - f_u0, 1e-6)
+        inv_fvh = 1.0 / max(f_v1 - f_v0, 1e-6)
     # Half vector for anisotropic hair Angel-Ring & metallic MatCap specular (V = (0,0,1))
     hx, hy, hz = lx, ly, lz + 1.0
     hl = math.sqrt(hx * hx + hy * hy + hz * hz)
@@ -555,17 +664,47 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
     hy /= hl
     hz /= hl
 
-    # Vertical studio gradient backdrop (#ECEFF6 -> #D8DDEA) for crisp pale/silver hair contrast
+    # Vertical studio gradient backdrop (#ECEFF6 -> #D8DDEA) with soft pearl radial lift
     hi_buf = bytearray(hi_w * hi_h * 3)
     inv_hm = 1.0 / max(1, hi_h - 1)
+    inv_wm = 1.0 / max(1, hi_w - 1)
     for py in range(hi_h):
         t = py * inv_hm
-        br = int(236.0 - 20.0 * t + 0.5)
-        bg = int(239.0 - 18.0 * t + 0.5)
-        bb = int(246.0 - 12.0 * t + 0.5)
-        row_px = bytes((br, bg, bb)) * hi_w
+        dy_b = (t - 0.42) * 1.45
+        br0 = 236.0 - 20.0 * t
+        bg0 = 239.0 - 18.0 * t
+        bb0 = 246.0 - 12.0 * t
         srow = py * hi_w * 3
-        hi_buf[srow : srow + hi_w * 3] = row_px
+        for px in range(hi_w):
+            dx_b = (px * inv_wm - 0.5) * 1.45
+            glow = max(0.0, 1.0 - (dx_b * dx_b + dy_b * dy_b)) * 10.0
+            i = srow + px * 3
+            hi_buf[i] = min(255, int(br0 + glow + 0.5))
+            hi_buf[i + 1] = min(255, int(bg0 + glow + 0.5))
+            hi_buf[i + 2] = min(255, int(bb0 + glow * 0.8 + 0.5))
+
+    # Optional grounded elliptical contact shadow right under min_y boots
+    if ground_shadow and prims:
+        min_y_s, _ = _scene_bounds(prims)
+        fy_px = hi_cy - (min_y_s - y_focus) * hi_scale
+        rx_s = max(12.0, hi_scale * 0.16)
+        ry_s = max(4.0, hi_scale * 0.032)
+        sy0 = max(0, int(fy_px - ry_s * 1.4))
+        sy1 = min(hi_h - 1, int(fy_px + ry_s * 1.4))
+        sx0 = max(0, int(hi_cx - rx_s * 1.4))
+        sx1 = min(hi_w - 1, int(hi_cx + rx_s * 1.4))
+        for py in range(sy0, sy1 + 1):
+            ny_s = (py - fy_px) / ry_s
+            srow = py * hi_w * 3
+            for px in range(sx0, sx1 + 1):
+                nx_s = (px - hi_cx) / rx_s
+                d2 = nx_s * nx_s + ny_s * ny_s
+                if d2 < 1.35:
+                    sh_k = 1.0 - 0.24 * math.exp(-d2 * 2.2)
+                    i = srow + px * 3
+                    hi_buf[i] = int(hi_buf[i] * sh_k)
+                    hi_buf[i + 1] = int(hi_buf[i + 1] * sh_k)
+                    hi_buf[i + 2] = int(hi_buf[i + 2] * (sh_k + 0.015 * (1.0 - sh_k)))
 
     zbuf = [-1e9] * (hi_w * hi_h)
     mask = bytearray(hi_w * hi_h)
@@ -758,8 +897,40 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                     nz *= inv_nl
                                     ndotl = nx * lx + ny * ly + nz * lz
 
-                                    # Soft cel terminator
+                                    # Soft cel terminator (coupled 16-bit Linear Face SDF on Head_AnimeFace front)
                                     toon = smoothstep(-0.04, 0.14, ndotl)
+                                    if is_head_skin and sample_tex and use_face_sdf:
+                                        nu_f = (tu - f_u0) * inv_fuw
+                                        nv_f = ((1.0 - tv) - f_v0) * inv_fvh
+                                        if nu_f < 0.0:
+                                            nu_f = 0.0
+                                        elif nu_f > 1.0:
+                                            nu_f = 1.0
+                                        if nv_f < 0.0:
+                                            nv_f = 0.0
+                                        elif nv_f > 1.0:
+                                            nv_f = 1.0
+                                        du_f = abs(nu_f - 0.5)
+                                        if du_f < 0.28:
+                                            su_f = (1.0 - nu_f) if mirror_sdf else nu_f
+                                            fx_s = su_f * sdf_wm1
+                                            fy_s = (1.0 - nv_f) * sdf_hm1
+                                            ix0 = int(fx_s)
+                                            iy0 = int(fy_s)
+                                            ix1 = ix0 + 1 if ix0 + 1 < sdf_w else ix0
+                                            iy1 = iy0 + 1 if iy0 + 1 < sdf_h else iy0
+                                            ax_s = fx_s - ix0
+                                            ay_s = fy_s - iy0
+                                            r0 = iy0 * sdf_w
+                                            r1 = iy1 * sdf_w
+                                            s00 = sdf_buf[r0 + ix0]
+                                            s10 = sdf_buf[r0 + ix1]
+                                            s01 = sdf_buf[r1 + ix0]
+                                            s11 = sdf_buf[r1 + ix1]
+                                            sdf_val = (s00 * (1.0 - ax_s) + s10 * ax_s) * (1.0 - ay_s) + (s01 * (1.0 - ax_s) + s11 * ax_s) * ay_s
+                                            toon_sdf = smoothstep(-0.020, 0.020, sdf_val - tau_sdf)
+                                            w_sdf = 1.0 - smoothstep(0.21, 0.28, du_f)
+                                            toon = toon * (1.0 - w_sdf) + toon_sdf * w_sdf
                                     if sample_tex:
                                         cr = psr + (plr - psr) * toon
                                         cg = psg + (plg - psg) * toon
@@ -793,9 +964,9 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                         ndoth = max(0.0, nx * hx + ny * hy + nz * hz)
                                         ring = smoothstep(0.68, 0.90, ndoth) * smoothstep(0.18, 0.58, ny)
                                         if ring > 0.01:
-                                            cr += 0.16 * ring
-                                            cg += 0.16 * ring
-                                            cb += 0.19 * ring
+                                            cr += 0.22 * ring
+                                            cg += 0.22 * ring
+                                            cb += 0.26 * ring
 
                                     # Metallic Gold MatCap specular
                                     elif is_metal:
@@ -900,6 +1071,7 @@ def render_turnaround(
     hair_only: bool = False,
     expression: str | None = None,
     expr_weight: float = 1.0,
+    sun_yaw_deg: float | None = None,
 ) -> Path:
     prims, cel_bounds, atlas = _load_prims(
         in_path,
@@ -908,6 +1080,7 @@ def render_turnaround(
         expression=expression,
         expr_weight=expr_weight,
     )
+    face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
     if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
         min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
     else:
@@ -919,7 +1092,9 @@ def render_turnaround(
     scale = (tile_size * 0.90) / span
     for i, yaw in enumerate((0.0, 90.0, -90.0, 180.0)):
         _raster_scene(prims, yaw, tile_size, scale, tile_size * 0.5, tile_size * 0.5, y_focus,
-                      sheet, w, (i % 2) * tile_size, (i // 2) * tile_size, atlas=atlas)
+                      sheet, w, (i % 2) * tile_size, (i // 2) * tile_size, atlas=atlas,
+                      face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
+                      sun_yaw_deg=sun_yaw_deg, ground_shadow=True)
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
 
@@ -950,11 +1125,15 @@ def render_face_closeup(
     size: int = 384,
     expression: str | None = None,
     expr_weight: float = 1.0,
+    sun_yaw_deg: float | None = None,
 ) -> Path:
     prims, cel_bounds, atlas = _load_prims(in_path, expression=expression, expr_weight=expr_weight)
+    face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
     y_focus, scale = _face_camera(prims, cel_bounds, size)
     sheet = bytearray([232] * (size * size * 3))
-    _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0, atlas=atlas)
+    _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0, atlas=atlas,
+                  face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
+                  sun_yaw_deg=sun_yaw_deg)
     _write_png_rgb(out_png, size, size, sheet)
     return out_png
 
@@ -971,19 +1150,54 @@ def render_expression_sheet(in_path: Path, out_png: Path, tile_size: int = 384) 
     )
     for i, (label, expr_name, weight) in enumerate(panels):
         prims, cel_bounds, atlas = _load_prims(in_path, expression=expr_name, expr_weight=weight)
+        face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
         y_focus, scale = _face_camera(prims, cel_bounds, tile_size)
         ox = (i % 2) * tile_size
         oy = (i // 2) * tile_size
         _raster_scene(prims, 0.0, tile_size, scale, tile_size * 0.5, tile_size * 0.54, y_focus,
-                      sheet, w, ox, oy, atlas=atlas)
+                      sheet, w, ox, oy, atlas=atlas,
+                      face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad)
         _draw_label(sheet, w, ox + 10, oy + 10, label, (240, 244, 255))
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
 
 
-def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: int = 540) -> Path:
+def render_sdf_turntable(
+    vrm_path: Path,
+    out_png: Path,
+    tile_size: int = 320,
+    angles: tuple[float, ...] = (-60.0, -30.0, 0.0, 30.0, 60.0),
+) -> Path:
+    """Render a 5-panel horizontal Face SDF sun-angle turntable strip."""
+    prims, cel_bounds, atlas = _load_prims(vrm_path)
+    face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
+    y_focus, scale = _face_camera(prims, cel_bounds, tile_size)
+    n = len(angles)
+    w, h = tile_size * n, tile_size
+    sheet = bytearray([232] * (w * h * 3))
+    for i, ang in enumerate(angles):
+        ox = i * tile_size
+        _raster_scene(prims, 0.0, tile_size, scale, tile_size * 0.5, tile_size * 0.54, y_focus,
+                      sheet, w, ox, 0, ssaa=2, atlas=atlas, out_h=tile_size,
+                      face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
+                      sun_yaw_deg=ang)
+        if i > 0:
+            for py in range(h):
+                p = (py * w + ox) * 3
+                sheet[p] = 198
+                sheet[p + 1] = 204
+                sheet[p + 2] = 218
+        tag = f"SDF_+{int(ang)}" if ang > 0 else f"SDF_{int(ang)}"
+        _draw_label(sheet, w, ox + 10, 10, tag, (240, 244, 255))
+    _write_png_rgb(out_png, w, h, sheet)
+    return out_png
+
+
+def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: int = 540,
+                     sun_yaw_deg: float | None = None) -> Path:
     """Render a 960x540 (2x2 SSAA) dual-panel posed 3/4 HoYoverse hero showcase card."""
     prims, cel_bounds, atlas = _load_prims(in_path, pose_rot_map=_HERO_IDLE_POSE)
+    face_sdf, face_sdf_tile, head_yaw_rad = cel_bounds.get("_sdf", (None, None, 0.0)) if cel_bounds else (None, None, 0.0)
     if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
         min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
     else:
@@ -994,15 +1208,19 @@ def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: 
 
     w, h = panel_w * 2, panel_h
     sheet = bytearray([232] * (w * h * 3))
-    # Left panel: 3/4 full-body hero view (yaw=26 deg)
+    # Left panel: 3/4 full-body hero view (yaw=26 deg) with grounded contact shadow
     _raster_scene(prims, 26.0, panel_w, scale_full, panel_w * 0.5, panel_h * 0.50, y_full,
-                  sheet, w, 0, 0, ssaa=2, atlas=atlas, out_h=panel_h)
+                  sheet, w, 0, 0, ssaa=2, atlas=atlas, out_h=panel_h,
+                  face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
+                  sun_yaw_deg=sun_yaw_deg, ground_shadow=True)
     _draw_label(sheet, w, 12, 12, "3_4_HERO", (240, 244, 255))
 
     # Right panel: 3/4 portrait close-up (yaw=16 deg)
     y_face, scale_face = _face_camera(prims, cel_bounds, panel_w)
     _raster_scene(prims, 16.0, panel_w, scale_face * 0.98, panel_w * 0.5, panel_h * 0.56, y_face - 0.015,
-                  sheet, w, panel_w, 0, ssaa=2, atlas=atlas, out_h=panel_h)
+                  sheet, w, panel_w, 0, ssaa=2, atlas=atlas, out_h=panel_h,
+                  face_sdf=face_sdf, face_sdf_tile=face_sdf_tile, head_yaw_rad=head_yaw_rad,
+                  sun_yaw_deg=sun_yaw_deg)
     _draw_label(sheet, w, panel_w + 12, 12, "3_4_PORTRAIT", (240, 244, 255))
 
     # Subtle 2px vertical divider between panels
@@ -1056,6 +1274,8 @@ _FONT_3X5: dict[str, tuple[str, ...]] = {
     "8": ("111", "101", "111", "101", "111"),
     "9": ("111", "101", "111", "001", "111"),
     "_": ("000", "000", "000", "000", "111"),
+    "-": ("000", "000", "111", "000", "000"),
+    "+": ("000", "010", "111", "010", "000"),
 }
 
 
@@ -1270,6 +1490,8 @@ def main() -> None:
     ap.add_argument("--weight", type=float, default=1.0, help="Expression morph weight (default: 1.0)")
     ap.add_argument("--expr-sheet", type=Path, default=None, help="Optional 768x768 (2x2) expression sheet PNG")
     ap.add_argument("--hero", type=Path, default=None, help="Optional 960x540 dual-panel 3/4 hero showcase card PNG")
+    ap.add_argument("--sun-yaw", type=float, default=None, help="Optional world sun azimuth angle in degrees for Face SDF lighting")
+    ap.add_argument("--sdf-turntable", type=Path, default=None, help="Optional 5-panel horizontal Face SDF sun-angle turntable PNG")
     ap.add_argument("--bald-pass", action="store_true")
     ap.add_argument("--hair-only-pass", action="store_true")
     args = ap.parse_args()
@@ -1281,11 +1503,15 @@ def main() -> None:
         hair_only=args.hair_only_pass,
         expression=args.expression,
         expr_weight=args.weight,
+        sun_yaw_deg=args.sun_yaw,
     )
     print(f"[CELESTIA TURNAROUND OK] Rendered 4-view sheet -> {out}")
     if args.hero:
-        render_hero_card(args.input, args.hero, panel_w=480, panel_h=540)
+        render_hero_card(args.input, args.hero, panel_w=480, panel_h=540, sun_yaw_deg=args.sun_yaw)
         print(f"[CELESTIA HERO OK] Rendered 3/4 hero showcase card -> {args.hero}")
+    if args.sdf_turntable:
+        render_sdf_turntable(args.input, args.sdf_turntable, tile_size=args.size)
+        print(f"[CELESTIA SDF TURNTABLE OK] Rendered 5-angle Face SDF strip -> {args.sdf_turntable}")
     if args.closeup:
         render_face_closeup(
             args.input,
@@ -1293,6 +1519,7 @@ def main() -> None:
             size=384,
             expression=args.expression,
             expr_weight=args.weight,
+            sun_yaw_deg=args.sun_yaw,
         )
         print(f"[CELESTIA CLOSEUP OK] Rendered face close-up -> {args.closeup}")
     if args.expr_sheet:

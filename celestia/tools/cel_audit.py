@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cel-audit — 18-Gate Quantitative AAA Production QA for CelestiaDSL (.glb / .vrm).
+"""cel-audit — 19-Gate Quantitative AAA Production QA for CelestiaDSL (.glb / .vrm).
 
 Evaluates hard mathematical PASS/FAIL gates:
   1.  GATE_DEGEN_TRIS          — 0 degenerate triangles (area < 1e-8 m^2)
@@ -23,6 +23,7 @@ Evaluates hard mathematical PASS/FAIL gates:
   16. GATE_POSE_SLEEVE_CLEARANCE — posed idle-pose arm skin stays inside detached puff sleeves (+2mm tolerance)
   17. GATE_UV_STRETCH_L2       — >=8px@2048 atlas padding, face/garment texel priority >=2.0x, >=90% positive UV area
   18. GATE_SILHOUETTE_SYMMETRY — bilateral X symmetry (|mean_x|<=2.5mm, |min_x+max_x|<=3.5mm) on symmetric parts
+  19. GATE_EYE_PROPORTION      — intercanthal distance / eye width in [0.55, 1.15] on Mat_Face_EyeSclera
 """
 
 from __future__ import annotations
@@ -292,10 +293,10 @@ def _eval_pose_sleeve_clearance(gltf: dict, bin_data: bytes, max_y: float) -> tu
             parent_of[ch] = ni
 
     rot_map = {
-        "leftUpperArm": (4.0, 0.0, -34.0),
-        "rightUpperArm": (4.0, 0.0, 34.0),
-        "leftLowerArm": (0.0, 14.0, 0.0),
-        "rightLowerArm": (0.0, -14.0, 0.0),
+        "leftUpperArm": (6.0, -10.0, -48.0),
+        "rightUpperArm": (2.0, 8.0, 54.0),
+        "leftLowerArm": (0.0, -34.0, -8.0),
+        "rightLowerArm": (0.0, 16.0, 6.0),
     }
     rot_override: dict[int, tuple[float, float, float, float]] = {}
     for bname, (rx, ry, rz) in rot_map.items():
@@ -855,12 +856,39 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
         )
     )
 
+    # Gate 19: Canonical Anime Intercanthal Eye Proportion on Mat_Face_EyeSclera
+    scl_prim = None
+    for p in prims:
+        if materials[p["material"]]["name"] == "Mat_Face_EyeSclera":
+            scl_prim = p
+            break
+    if scl_prim is None:
+        results.append(("GATE_EYE_PROPORTION", False, "missing Mat_Face_EyeSclera"))
+    else:
+        s_pos, _ = _read_accessor(gltf, bin_data, scl_prim["attributes"]["POSITION"])
+        left_xs = [v[0] for v in s_pos if v[0] > 0.0]
+        right_xs = [v[0] for v in s_pos if v[0] < 0.0]
+        if not left_xs or not right_xs:
+            results.append(("GATE_EYE_PROPORTION", False, "sclera missing left or right eye vertices"))
+        else:
+            eye_w = max(left_xs) - min(left_xs)
+            gap = 2.0 * min(left_xs)
+            ratio = gap / max(eye_w, 1e-6)
+            g19_ok = 0.55 <= ratio <= 1.15
+            results.append(
+                (
+                    "GATE_EYE_PROPORTION",
+                    g19_ok,
+                    f"intercanthal_ratio={ratio:.3f} (gap={gap * 1000.0:.2f}mm, eye_w={eye_w * 1000.0:.2f}mm, req: 0.55..1.15)",
+                )
+            )
+
     all_pass = all(ok for _, ok, _ in results)
     return all_pass, results
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="cel-audit: 18-Gate Quantitative QA for CelestiaDSL")
+    ap = argparse.ArgumentParser(description="cel-audit: 19-Gate Quantitative QA for CelestiaDSL")
     ap.add_argument("vrm", type=Path, help="Input .vrm or .glb file")
     ap.add_argument(
         "--base-mesh",
