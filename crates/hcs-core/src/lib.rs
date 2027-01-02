@@ -1,6 +1,7 @@
 pub mod body;
 pub mod face;
 pub mod hair;
+pub mod kitbash;
 pub mod manifest;
 pub mod mesh;
 pub mod modeling;
@@ -11,6 +12,7 @@ pub mod rig;
 pub use body::{sculpt_anime_body, BodyProportions};
 pub use face::{sculpt_anime_face, FaceProportions};
 pub use hair::{BraidSpec, HairStrandSpec};
+pub use kitbash::{graft_head_onto_body, outfit_palette, tailor_outfit_for_body};
 pub use manifest::{Archetype, CharacterManifest, CharacterSlots, NprManifestConfig, SlotConfig};
 pub use mesh::{Mesh, Vertex};
 pub use modeling::{

@@ -342,6 +342,7 @@ mod tests {
             archetype: Archetype::MediumFemale,
             scale_meters: 1.68,
             slots: CharacterSlots::default(),
+            mesh_textures: Default::default(),
             npr: NprManifestConfig::default(),
         };
 

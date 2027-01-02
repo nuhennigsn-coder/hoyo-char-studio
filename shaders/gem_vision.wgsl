@@ -18,8 +18,8 @@ struct NprUniform {
 
 @group(0) @binding(0) var<uniform> camera: CameraUniform;
 @group(0) @binding(1) var<uniform> npr: NprUniform;
-@group(0) @binding(2) var shadow_ramp_tex: texture_2d<f32>;
-@group(0) @binding(3) var face_sdf_tex: texture_2d<f32>;
+@group(0) @binding(2) var face_sdf_tex: texture_2d<f32>;
+@group(0) @binding(3) var shadow_ramp_tex: texture_2d<f32>;
 @group(0) @binding(4) var npr_sampler: sampler;
 @group(1) @binding(0) var albedo_tex: texture_2d<f32>;
 

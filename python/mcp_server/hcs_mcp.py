@@ -116,13 +116,14 @@ TOOLS = [
     },
     {
         "name": "vlad_render_turntable",
-        "description": "Headless offscreen Genshin NPR turntable render of a .vlad character into PNGs for AI visual QA.",
+        "description": "Headless offscreen 2x-SSAA Genshin NPR turntable render of a .vlad character into PNGs for AI visual QA.",
         "inputSchema": {
             "type": "object",
             "required": ["vlad_path", "out_dir"],
             "properties": {
                 "vlad_path": {"type": "string"},
                 "out_dir": {"type": "string"},
+                "camera_mode": {"type": "string", "enum": ["full", "portrait"], "default": "full"},
                 "angles": {"type": "integer", "default": 4},
                 "width": {"type": "integer", "default": 768},
                 "height": {"type": "integer", "default": 1024},
@@ -283,14 +284,14 @@ TOOLS = [
     },
     {
         "name": "vlad_sculpt_body",
-        "description": "Parametric Anime Body Studio: sculpt a real 18-zone anime base body using 6 HoYoverse presets (tall_female, medium_female, short_female, short_curvy, tall_curvy, athletic_slim) and 12 individual proportion controls.",
+        "description": "Parametric Anime Body Studio: sculpt a real 18-zone anime base body using 7 HoYoverse presets (tall_female, medium_female, short_female, short_curvy, tall_curvy, tall_slender, athletic_slim) and 12 individual proportion controls.",
         "inputSchema": {
             "type": "object",
             "required": ["out_vlad"],
             "properties": {
                 "in_vlad": {"type": "string", "description": "Optional base .vlad (defaults to body_real_anime_lod0.vlad)"},
                 "out_vlad": {"type": "string"},
-                "preset": {"type": "string", "enum": ["tall_female", "medium_female", "short_female", "short_curvy", "tall_curvy", "athletic_slim"]},
+                "preset": {"type": "string", "enum": ["tall_female", "medium_female", "short_female", "short_curvy", "tall_curvy", "tall_slender", "athletic_slim"]},
                 "height_m": {"type": "number"},
                 "head_scale": {"type": "number"},
                 "shoulder_width": {"type": "number"},
@@ -360,7 +361,33 @@ TOOLS = [
             },
         },
     },
+    {
+        "name": "vlad_assemble_character",
+        "description": "Assemble a complete AAA Genshin character in 1 call: organically sculpts the 18-zone quad body, tailors a 0.00mm-clipping outfit (bodice + 360° A-line pleated skirt + gold belt + sheer Fresnel thigh-highs), grafts a textured Genshin head with 3D hair + jewel iris + 16-bit Face SDF + 78-154 live PMX Shape Keys, and optionally exports VRM 1.0 + 2x-SSAA turntable renders.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["out_vlad"],
+            "properties": {
+                "body_id": {"type": "string", "enum": ["body_real_anime_lod0", "body_gothic_155m"], "default": "body_real_anime_lod0"},
+                "body_preset": {"type": "string", "enum": ["tall_female", "medium_female", "short_female", "short_curvy", "tall_curvy", "tall_slender", "athletic_slim"], "default": "medium_female"},
+                "head_id": {"type": "string", "enum": ["head_celestia_frost_lotus", "head_eclipse_crimson", "head_gothic_heterochromia", "head_lumina_chibi", "head_aurelion_male"], "default": "head_celestia_frost_lotus"},
+                "outfit_preset": {"type": "string", "enum": ["cryo_fontaine", "pyro_crimson", "electro_violet", "gothic_noir", "none"], "default": "cryo_fontaine"},
+                "out_vlad": {"type": "string"},
+                "out_vrm": {"type": "string"},
+                "render_dir": {"type": "string"},
+                "camera_mode": {"type": "string", "enum": ["full", "portrait"], "default": "full"},
+            },
+        },
+    },
 ]
+
+
+def _hcs_bin() -> Path:
+    rel = REPO_ROOT / "target" / "release" / "hcs-app"
+    dbg = REPO_ROOT / "target" / "debug" / "hcs-app"
+    if rel.exists() and dbg.exists():
+        return rel if rel.stat().st_mtime >= dbg.stat().st_mtime else dbg
+    return rel if rel.exists() else dbg
 
 
 def _call_tool(name: str, args: dict[str, Any]) -> Any:
@@ -399,12 +426,14 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
         )
         return {"output": proc.stdout.strip()}
     if name == "vlad_render_turntable":
-        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        hcs_bin = _hcs_bin()
         proc = subprocess.run(
             [
                 str(hcs_bin),
                 "--mesh",
                 str(args["vlad_path"]),
+                "--camera-mode",
+                str(args.get("camera_mode", "full")),
                 "--render-turntable",
                 str(args["out_dir"]),
                 "--angles",
@@ -447,7 +476,7 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             emotion=args.get("emotion", "neutral"),
         )
     if name == "vlad_stress_poses":
-        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        hcs_bin = _hcs_bin()
         proc = subprocess.run(
             [
                 str(hcs_bin),
@@ -475,7 +504,7 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
         inputs = [by_id[pid] for pid in args["part_ids"]]
         return merge_vlads(inputs, Path(args["out_path"]), name=args.get("name"))
     if name == "vlad_cull_hidden_skin":
-        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        hcs_bin = _hcs_bin()
         proc = subprocess.run(
             [str(hcs_bin), "--mesh", str(args["vlad_path"]), "--qa-cull-skin", str(args["out_path"])],
             capture_output=True,
@@ -484,7 +513,7 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
         )
         return json.loads(proc.stdout)
     if name == "vlad_focal_budget":
-        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        hcs_bin = _hcs_bin()
         proc = subprocess.run(
             [str(hcs_bin), "--mesh", str(args["vlad_path"]), "--qa-focal-budget"],
             capture_output=True,
@@ -495,7 +524,7 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
     if name == "vlad_extract_style":
         return extract_style_dna(Path(args["vlad_path"]))
     if name == "vlad_auto_rig_vrm":
-        hcs_bin = REPO_ROOT / "target" / "debug" / "hcs-app"
+        hcs_bin = _hcs_bin()
         proc = subprocess.run(
             [str(hcs_bin), "--mesh", str(args["vlad_path"]), "--export-vrm", str(args["out_vrm"])],
             capture_output=True,
@@ -610,6 +639,68 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             "stdout": proc.stdout,
             "stderr": proc.stderr,
         }
+    if name == "vlad_assemble_character":
+        hcs_bin = _hcs_bin()
+        body_id = args.get("body_id", "body_real_anime_lod0")
+        body_preset = args.get("body_preset", "medium_female")
+        head_id = args.get("head_id", "head_celestia_frost_lotus")
+        outfit_preset = args.get("outfit_preset", "cryo_fontaine")
+        out_vlad = Path(args["out_vlad"])
+        out_vlad.parent.mkdir(parents=True, exist_ok=True)
+
+        body_path = REPO_ROOT / "assets" / "library" / "bodies" / f"{body_id}.vlad"
+        head_path = REPO_ROOT / "assets" / "library" / "heads" / f"{head_id}.vlad"
+        cmd = [
+            str(hcs_bin),
+            "--mesh",
+            str(body_path),
+            "--body-preset",
+            body_preset,
+            "--graft-head",
+            str(head_path),
+        ]
+        if outfit_preset and outfit_preset != "none":
+            cmd.extend(["--outfit-preset", outfit_preset])
+        cmd.extend(["--export-vlad", str(out_vlad)])
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
+
+        result: dict[str, Any] = {
+            "status": "OK",
+            "out_vlad": str(out_vlad),
+            "body_id": body_id,
+            "body_preset": body_preset,
+            "head_id": head_id,
+            "outfit_preset": outfit_preset,
+            "export_log": proc.stdout.strip(),
+        }
+        if args.get("out_vrm"):
+            vrm_p = Path(args["out_vrm"])
+            vrm_p.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [str(hcs_bin), "--mesh", str(out_vlad), "--export-vrm", str(vrm_p)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            result["out_vrm"] = str(vrm_p)
+        if args.get("render_dir"):
+            rdir = Path(args["render_dir"])
+            subprocess.run(
+                [
+                    str(hcs_bin),
+                    "--mesh",
+                    str(out_vlad),
+                    "--camera-mode",
+                    str(args.get("camera_mode", "full")),
+                    "--render-turntable",
+                    str(rdir),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            result["render_dir"] = str(rdir)
+        return result
     raise ValueError(f"Unknown tool: {name}")
 
 

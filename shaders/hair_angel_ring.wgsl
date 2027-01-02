@@ -1,5 +1,4 @@
-// HoYoverse / Genshin-style Hair Angel Ring Shader
-// Combines Shadow Ramp cel shading with a dual-band anisotropic Angel Ring highlight and rim light.
+// HoYoverse / Genshin-style Hair Angel Ring Shader (Linear sRGB + ACES Filmic + Backface Inner-Lining)
 
 struct CameraUniform {
     view_proj: mat4x4<f32>,
@@ -51,6 +50,19 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return out;
 }
 
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+fn aces_filmic(x: vec3<f32>) -> vec3<f32> {
+    let a = 2.51;
+    let b = 0.03;
+    let c = 2.43;
+    let d = 0.59;
+    let e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs_main(in: VertexOut, @builtin(front_facing) is_front: bool) -> @location(0) vec4<f32> {
     let raw_n = normalize(in.world_normal);
@@ -62,17 +74,22 @@ fn fs_main(in: VertexOut, @builtin(front_facing) is_front: bool) -> @location(0)
     let ndotl = dot(n, l);
     let half_lambert = ndotl * 0.5 + 0.5;
     let threshold = npr.params0.x;
-    let softness = max(npr.params0.y, 0.004);
-    let ramp_u = clamp((half_lambert - threshold) / (softness * 6.0) + 0.5, 0.01, 0.99);
-    let ramp_sample = textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb;
+    let softness = max(npr.params0.y, 0.010);
+    let ramp_u = clamp((half_lambert - threshold) / (softness * 5.5) + 0.5, 0.01, 0.99);
+    let ramp_sample = srgb_to_linear(textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb);
 
-    let albedo = textureSample(albedo_tex, npr_sampler, in.uv).rgb;
-    let base_rgb = albedo * npr.base_color.rgb * in.color.rgb;
-    var color = base_rgb * mix(npr.shadow_color.rgb, vec3<f32>(1.0), ramp_sample);
+    let tex_rgba = textureSample(albedo_tex, npr_sampler, in.uv);
+    if (tex_rgba.a < 0.15) {
+        discard;
+    }
+    let albedo = srgb_to_linear(tex_rgba.rgb);
+    let base_lin = albedo * srgb_to_linear(npr.base_color.rgb) * srgb_to_linear(in.color.rgb);
+    let shadow_lin = srgb_to_linear(npr.shadow_color.rgb) * vec3<f32>(0.78, 0.72, 0.86);
+    var color = base_lin * mix(shadow_lin, vec3<f32>(1.0), ramp_sample);
 
     // 2AM / HSR / Endfield Hair Inner-Lining: back-facing hair cards get a darker, richer inner tint
     if (!is_front) {
-        let inner_tint = mix(npr.shadow_color.rgb * 0.72, base_rgb * 0.55, 0.35);
+        let inner_tint = aces_filmic(mix(base_lin * shadow_lin * 0.65, base_lin * 0.52, 0.35) * 1.1);
         return vec4<f32>(inner_tint, 1.0);
     }
 
@@ -88,12 +105,14 @@ fn fs_main(in: VertexOut, @builtin(front_facing) is_front: bool) -> @location(0)
     let primary_ring = (1.0 - smoothstep(ring_width * 0.35, ring_width * 0.75, band_coord)) * lit_gate;
     let secondary_sheen = (1.0 - smoothstep(ring_width * 0.8, ring_width * 1.9, band_coord)) * lit_gate * 0.30;
 
-    color += npr.rim_color.rgb * (primary_ring + secondary_sheen) * ring_intensity;
+    let rim_lin = srgb_to_linear(npr.rim_color.rgb);
+    color += mix(base_lin, rim_lin, 0.65) * (primary_ring + secondary_sheen) * ring_intensity * 0.65;
 
     // Hair silhouette rim
-    let fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), max(npr.params0.z, 1.0));
-    let rim = smoothstep(0.50, 0.72, fresnel) * lit_gate;
-    color += npr.rim_color.rgb * rim * 0.28;
+    let fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), max(npr.params0.z, 2.5));
+    let rim = smoothstep(0.55, 0.76, fresnel) * lit_gate;
+    color += rim_lin * rim * 0.22;
 
+    color = aces_filmic(color * 1.12);
     return vec4<f32>(color, 1.0);
 }

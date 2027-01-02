@@ -1,140 +1,342 @@
 {
-  "schema_version": "1.0.0",
-  "description": "HoYo Character Studio modular .vlad starter library",
-  "part_count": 9,
+  "schema_version": "2.0.0",
+  "description": "HoYo Character Studio .vlad Asset Library (Real Sacred-Topology Genshin Heads, 18-Zone Quad Bodies, 2.5D Hair & Modular Outfits)",
+  "part_count": 17,
   "parts": [
     {
-      "id": "body_tall_female_168",
+      "id": "body_gothic_155m",
       "category": "bodies",
-      "archetype": "tall_female",
-      "tags": [
-        "genshin",
-        "tall_female",
-        "1.68m"
-      ],
-      "path": "assets/library/bodies/body_tall_female_168.vlad",
-      "vertices": 200,
-      "triangles": 336,
-      "morphs": []
+      "tier": "aaa_real",
+      "archetype": "medium_female",
+      "scale_meters": 1.55,
+      "path": "assets/library/bodies/body_gothic_155m.vlad",
+      "meshes": 1,
+      "vertices": 9104,
+      "triangles": 16136,
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     },
     {
       "id": "body_medium_female_158",
       "category": "bodies",
+      "tier": "procedural_light",
       "archetype": "medium_female",
-      "tags": [
-        "genshin",
-        "medium_female",
-        "1.58m"
-      ],
+      "scale_meters": 1.58,
       "path": "assets/library/bodies/body_medium_female_158.vlad",
+      "meshes": 1,
       "vertices": 200,
       "triangles": 336,
-      "morphs": []
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
+    },
+    {
+      "id": "body_real_anime_lod0",
+      "category": "bodies",
+      "tier": "aaa_real",
+      "archetype": "short_female",
+      "scale_meters": 1.52,
+      "path": "assets/library/bodies/body_real_anime_lod0.vlad",
+      "meshes": 1,
+      "vertices": 9104,
+      "triangles": 16136,
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
+    },
+    {
+      "id": "body_tall_female_168",
+      "category": "bodies",
+      "tier": "procedural_light",
+      "archetype": "tall_female",
+      "scale_meters": 1.68,
+      "path": "assets/library/bodies/body_tall_female_168.vlad",
+      "meshes": 1,
+      "vertices": 200,
+      "triangles": 336,
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     },
     {
       "id": "body_tall_male_180",
       "category": "bodies",
+      "tier": "procedural_light",
       "archetype": "tall_male",
-      "tags": [
-        "genshin",
-        "tall_male",
-        "1.80m"
-      ],
+      "scale_meters": 1.8,
       "path": "assets/library/bodies/body_tall_male_180.vlad",
+      "meshes": 1,
       "vertices": 200,
       "triangles": 336,
-      "morphs": []
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     },
     {
       "id": "head_anime_standard",
       "category": "heads",
-      "archetype": "universal",
-      "tags": [
-        "genshin",
-        "pmx_vowels",
-        "blink"
-      ],
+      "tier": "procedural_light",
+      "archetype": "tall_female",
+      "scale_meters": 1.68,
       "path": "assets/library/heads/head_anime_standard.vlad",
+      "meshes": 1,
       "vertices": 150,
       "triangles": 240,
-      "morphs": [
+      "shape_key_count": 6,
+      "shape_keys_sample": [
         "あ",
         "い",
         "う",
         "え",
         "お",
         "まばたき"
+      ],
+      "textures": []
+    },
+    {
+      "id": "head_aurelion_male",
+      "category": "heads",
+      "tier": "aaa_real",
+      "archetype": "tall_male",
+      "scale_meters": 1.78,
+      "path": "assets/library/heads/head_aurelion_male.vlad",
+      "meshes": 4,
+      "vertices": 3592,
+      "triangles": 5418,
+      "shape_key_count": 42,
+      "shape_keys_sample": [
+        "Brow_Shy_L",
+        "Brow_Squeeze_L",
+        "Eye_Lowereyelid",
+        "Eye_Tired",
+        "Eye_WDown",
+        "Eye_WUp",
+        "Eye_Wail",
+        "ω",
+        "□",
+        "あ",
+        "い",
+        "う"
+      ],
+      "textures": [
+        "Face_SDF_16bit.png",
+        "face_solar_sovereign.png",
+        "hair_iris_solar_sovereign.png"
+      ]
+    },
+    {
+      "id": "head_celestia_frost_lotus",
+      "category": "heads",
+      "tier": "aaa_real",
+      "archetype": "medium_female",
+      "scale_meters": 1.58,
+      "path": "assets/library/heads/head_celestia_frost_lotus.vlad",
+      "meshes": 10,
+      "vertices": 4413,
+      "triangles": 6378,
+      "shape_key_count": 59,
+      "shape_keys_sample": [
+        "ω",
+        "あ",
+        "あ２",
+        "い",
+        "い１",
+        "い２",
+        "う",
+        "え",
+        "お",
+        "じと目",
+        "てへぺろ",
+        "なごみ"
+      ],
+      "textures": [
+        "face_frost_lotus.png",
+        "Face_SDF_16bit.png",
+        "hair_iris_frost_lotus.png"
+      ]
+    },
+    {
+      "id": "head_eclipse_crimson",
+      "category": "heads",
+      "tier": "aaa_real",
+      "archetype": "tall_female",
+      "scale_meters": 1.68,
+      "path": "assets/library/heads/head_eclipse_crimson.vlad",
+      "meshes": 13,
+      "vertices": 5184,
+      "triangles": 6745,
+      "shape_key_count": 58,
+      "shape_keys_sample": [
+        "ω",
+        "あ",
+        "あ２",
+        "い",
+        "い１",
+        "い２",
+        "う",
+        "え",
+        "お",
+        "じと目",
+        "てへぺろ",
+        "なごみ"
+      ],
+      "textures": [
+        "face_eclipse_crimson.png",
+        "Face_SDF_16bit.png",
+        "hair_iris_eclipse_crimson.png"
+      ]
+    },
+    {
+      "id": "head_gothic_heterochromia",
+      "category": "heads",
+      "tier": "aaa_real",
+      "archetype": "medium_female",
+      "scale_meters": 1.58,
+      "path": "assets/library/heads/head_gothic_heterochromia.vlad",
+      "meshes": 10,
+      "vertices": 4413,
+      "triangles": 6378,
+      "shape_key_count": 59,
+      "shape_keys_sample": [
+        "ω",
+        "あ",
+        "あ２",
+        "い",
+        "い１",
+        "い２",
+        "う",
+        "え",
+        "お",
+        "じと目",
+        "てへぺろ",
+        "なごみ"
+      ],
+      "textures": [
+        "face_gothic_ruby.png",
+        "Face_SDF_16bit.png",
+        "hair_iris_gothic_cyan.png",
+        "hair_iris_gothic_ruby.png"
+      ]
+    },
+    {
+      "id": "head_lumina_chibi",
+      "category": "heads",
+      "tier": "aaa_real",
+      "archetype": "short_female",
+      "scale_meters": 1.38,
+      "path": "assets/library/heads/head_lumina_chibi.vlad",
+      "meshes": 4,
+      "vertices": 4318,
+      "triangles": 5368,
+      "shape_key_count": 43,
+      "shape_keys_sample": [
+        "Brow_Squeeze_L",
+        "Brow_Squeeze_R",
+        "Eye_Lowereyelid",
+        "Eye_Tired",
+        "Eye_WDown",
+        "Eye_WUp",
+        "ω",
+        "□",
+        "あ",
+        "い",
+        "い1",
+        "い2"
+      ],
+      "textures": [
+        "face_astral_amethyst.png",
+        "Face_SDF_16bit.png",
+        "hair_iris_astral_amethyst.png"
+      ]
+    },
+    {
+      "id": "hair_astral_25d",
+      "category": "hairs",
+      "tier": "aaa_real",
+      "archetype": "medium_female",
+      "scale_meters": 1.58,
+      "path": "assets/library/hairs/hair_astral_25d.vlad",
+      "meshes": 12,
+      "vertices": 5029,
+      "triangles": 9092,
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": [
+        "back_curtain_card.png",
+        "bangs_curtain_card.png",
+        "front_cards_rgba.png"
       ]
     },
     {
       "id": "hair_hime_long",
       "category": "hairs",
-      "archetype": "universal",
-      "tags": [
-        "long",
-        "hime",
-        "angel_ring"
-      ],
+      "tier": "procedural_light",
+      "archetype": "tall_female",
+      "scale_meters": 1.68,
       "path": "assets/library/hairs/hair_hime_long.vlad",
+      "meshes": 1,
       "vertices": 150,
       "triangles": 240,
-      "morphs": []
-    },
-    {
-      "id": "hair_twintails",
-      "category": "hairs",
-      "archetype": "universal",
-      "tags": [
-        "twintails",
-        "idol",
-        "angel_ring"
-      ],
-      "path": "assets/library/hairs/hair_twintails.vlad",
-      "vertices": 150,
-      "triangles": 240,
-      "morphs": []
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     },
     {
       "id": "hair_short_bob",
       "category": "hairs",
-      "archetype": "universal",
-      "tags": [
-        "short",
-        "bob",
-        "angel_ring"
-      ],
+      "tier": "procedural_light",
+      "archetype": "tall_female",
+      "scale_meters": 1.68,
       "path": "assets/library/hairs/hair_short_bob.vlad",
+      "meshes": 1,
       "vertices": 125,
       "triangles": 192,
-      "morphs": []
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     },
     {
-      "id": "outfit_pleated_skirt",
-      "category": "outfits",
+      "id": "hair_twintails",
+      "category": "hairs",
+      "tier": "procedural_light",
       "archetype": "tall_female",
-      "tags": [
-        "skirt",
-        "pleated",
-        "cloth"
-      ],
-      "path": "assets/library/outfits/outfit_pleated_skirt.vlad",
-      "vertices": 116,
-      "triangles": 168,
-      "morphs": []
+      "scale_meters": 1.68,
+      "path": "assets/library/hairs/hair_twintails.vlad",
+      "meshes": 1,
+      "vertices": 150,
+      "triangles": 240,
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     },
     {
       "id": "outfit_coat_dress",
       "category": "outfits",
+      "tier": "procedural_light",
       "archetype": "tall_female",
-      "tags": [
-        "coat",
-        "dress",
-        "fontaine"
-      ],
+      "scale_meters": 1.68,
       "path": "assets/library/outfits/outfit_coat_dress.vlad",
+      "meshes": 1,
       "vertices": 174,
       "triangles": 280,
-      "morphs": []
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
+    },
+    {
+      "id": "outfit_pleated_skirt",
+      "category": "outfits",
+      "tier": "procedural_light",
+      "archetype": "tall_female",
+      "scale_meters": 1.68,
+      "path": "assets/library/outfits/outfit_pleated_skirt.vlad",
+      "meshes": 1,
+      "vertices": 116,
+      "triangles": 168,
+      "shape_key_count": 0,
+      "shape_keys_sample": [],
+      "textures": []
     }
   ]
 }

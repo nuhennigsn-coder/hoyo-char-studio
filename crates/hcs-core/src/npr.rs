@@ -26,18 +26,26 @@ impl ShaderMode {
         }
     }
 
-    /// Classifies a mesh/material name (English or official HoYoverse CJK PMX naming)
+    /// Classifies a mesh/material name (English or official HoYoverse CJK PMX/Studio naming)
     /// into the appropriate Genshin NPR shader when in `Auto` mode.
     pub fn resolve_for_mesh(self, mesh_name: &str) -> Self {
         if self != ShaderMode::Auto {
             return self;
         }
         let lower = mesh_name.to_ascii_lowercase();
-        if lower.contains("eye")
-            || lower.contains("iris")
-            || mesh_name.contains('目')
-            || mesh_name.contains('瞳')
-            || mesh_name.contains('眼')
+        let is_sclera =
+            mesh_name.contains("白目") || mesh_name.contains("眼白") || lower.contains("sclera");
+        if !is_sclera
+            && (lower.contains("eye")
+                || lower.contains("iris")
+                || lower.contains("lash")
+                || lower.contains("brow")
+                || mesh_name.contains('目')
+                || mesh_name.contains('瞳')
+                || mesh_name.contains('眼')
+                || mesh_name.contains('睫')
+                || mesh_name.contains('眉')
+                || mesh_name.contains("二重"))
         {
             ShaderMode::EyeParallax
         } else if lower.contains("gem")
@@ -55,6 +63,7 @@ impl ShaderMode {
             || lower.contains("brooch")
             || mesh_name.contains('金')
             || mesh_name.contains("发饰")
+            || mesh_name.contains('铁')
         {
             ShaderMode::MatcapMetal
         } else if lower.contains("stocking")
@@ -65,16 +74,20 @@ impl ShaderMode {
             || mesh_name.contains('丝')
         {
             ShaderMode::StockingFresnel
-        } else if lower.contains("face")
+        } else if is_sclera
+            || lower.contains("face")
             || lower.contains("head")
             || mesh_name.contains('颜')
             || mesh_name.contains('顔')
             || mesh_name.contains('脸')
+            || mesh_name.contains('面')
         {
             ShaderMode::FaceSdf
         } else if lower.contains("hair")
             || lower.contains("bang")
             || lower.contains("ponytail")
+            || lower.contains("sidelock")
+            || lower.contains("curtain")
             || mesh_name.contains('髪')
             || (mesh_name.contains('发') && !mesh_name.contains("发饰"))
         {
@@ -114,7 +127,7 @@ impl Default for NprSettings {
             mode: ShaderMode::Auto,
             light_azimuth_deg: 35.0,
             light_elevation_deg: 25.0,
-            base_color: [0.98, 0.89, 0.84, 1.0],
+            base_color: [1.0, 1.0, 1.0, 1.0],
             shadow_color: [0.76, 0.62, 0.68, 1.0],
             sss_color: [0.95, 0.48, 0.42, 1.0],
             rim_color: [1.0, 0.96, 0.90, 1.0],

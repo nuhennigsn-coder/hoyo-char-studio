@@ -82,7 +82,11 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let ramp_sample = srgb_to_linear(textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb);
 
     // 2. Proper linear-space albedo & warm skin/shadow tints (fixes washed-out double-gamma!)
-    let albedo = srgb_to_linear(textureSample(albedo_tex, npr_sampler, in.uv).rgb);
+    let tex_rgba = textureSample(albedo_tex, npr_sampler, in.uv);
+    if (tex_rgba.a < 0.15) {
+        discard;
+    }
+    let albedo = srgb_to_linear(tex_rgba.rgb);
     let base_lin = albedo * srgb_to_linear(npr.base_color.rgb) * srgb_to_linear(in.color.rgb);
     let shadow_lin = srgb_to_linear(npr.shadow_color.rgb) * vec3<f32>(0.78, 0.68, 0.76);
     let sss_lin = srgb_to_linear(npr.sss_color.rgb);

@@ -70,6 +70,7 @@ impl From<&NprSettings> for NprUniform {
 
 pub struct GpuMesh {
     pub name: String,
+    pub vertex_count: usize,
     pub vertex_buffer: wgpu::Buffer,
     pub index_buffer: wgpu::Buffer,
     pub index_count: u32,
@@ -94,6 +95,7 @@ impl GpuMesh {
         });
         Self {
             name: mesh.name.clone(),
+            vertex_count: mesh.vertices.len(),
             vertex_buffer,
             index_buffer,
             index_count: mesh.indices.len() as u32,
@@ -247,6 +249,7 @@ pub struct NprRenderer {
     bind_group: wgpu::BindGroup,
     albedo_bgl: wgpu::BindGroupLayout,
     default_albedo_bg: wgpu::BindGroup,
+    default_skin_albedo_bg: wgpu::BindGroup,
     depth_view: wgpu::TextureView,
 }
 
@@ -372,6 +375,23 @@ impl NprRenderer {
             }],
         });
 
+        let skin_view = upload_rgba8_texture(
+            device,
+            queue,
+            "default_skin_albedo",
+            1,
+            1,
+            &[250, 227, 214, 255],
+        );
+        let default_skin_albedo_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("default_skin_albedo_bg"),
+            layout: &albedo_bgl,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&skin_view),
+            }],
+        });
+
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("npr_bg"),
             layout: &bind_group_layout,
@@ -433,7 +453,7 @@ impl NprRenderer {
             "hair_angel_ring",
             HAIR_ANGEL_RING_WGSL,
             color_format,
-            Some(wgpu::Face::Back),
+            None,
         );
         let eye_parallax_pipeline = create_pipeline(
             device,
@@ -498,6 +518,7 @@ impl NprRenderer {
             bind_group,
             albedo_bgl,
             default_albedo_bg,
+            default_skin_albedo_bg,
             depth_view,
         }
     }
@@ -587,10 +608,12 @@ impl NprRenderer {
                 ShaderMode::GemVision => &self.gem_vision_pipeline,
                 ShaderMode::RampCel | ShaderMode::Auto => &self.ramp_cel_pipeline,
             };
-            let albedo_bg = mesh
-                .albedo_bind_group
-                .as_ref()
-                .unwrap_or(&self.default_albedo_bg);
+            let fallback_bg = if is_skin_like_mesh(&mesh.name) {
+                &self.default_skin_albedo_bg
+            } else {
+                &self.default_albedo_bg
+            };
+            let albedo_bg = mesh.albedo_bind_group.as_ref().unwrap_or(fallback_bg);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(1, albedo_bg, &[]);
             pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
@@ -618,6 +641,9 @@ impl NprRenderer {
         if settings.outline_enabled && settings.outline_width > 0.0 {
             pass.set_pipeline(&self.outline_pipeline);
             for mesh in meshes {
+                if should_skip_outline(&mesh.name, mesh.vertex_count, settings.mode) {
+                    continue;
+                }
                 pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
                 pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
@@ -727,6 +753,45 @@ pub fn downsample_png_lanczos(path: &Path, target_w: u32, target_h: u32) -> Resu
     let img = image::open(path).map_err(|e| e.to_string())?;
     let resized = img.resize_exact(target_w, target_h, image::imageops::FilterType::Lanczos3);
     resized.save(path).map_err(|e| e.to_string())
+}
+
+fn is_skin_like_mesh(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    l == "uv_sphere"
+        || l.contains("body")
+        || l.contains("skin")
+        || l.contains("face")
+        || l.contains("head")
+        || l.contains("hoyo_expert")
+        || l.contains("hoyo_gothic")
+        || name.contains('体')
+        || name.contains('肌')
+        || name.contains('颜')
+        || name.contains('顔')
+        || name.contains('脸')
+        || name.contains('面')
+}
+
+fn should_skip_outline(name: &str, vertex_count: usize, mode: ShaderMode) -> bool {
+    let resolved = mode.resolve_for_mesh(name);
+    if resolved == ShaderMode::EyeParallax {
+        return true;
+    }
+    // Micro-strips (< 150 verts) on FaceSdf are inner eye-socket rims or blush decals, not head shells
+    if resolved == ShaderMode::FaceSdf && vertex_count < 150 {
+        return true;
+    }
+    let l = name.to_ascii_lowercase();
+    l.contains("mouth")
+        || l.contains("teeth")
+        || l.contains("tongue")
+        || l.contains("sclera")
+        || name.contains('口')
+        || name.contains('舌')
+        || name.contains('齿')
+        || name.contains("白目")
+        || name.contains("眼白")
+        || name.contains("二重")
 }
 
 fn create_through_hair_pipeline(

@@ -60,6 +60,18 @@ struct Cli {
     #[arg(long)]
     face_preset: Option<String>,
 
+    /// Graft a multi-part Genshin head .vlad (with eyes, hair, textures & Shape Keys) seamlessly onto the body neck
+    #[arg(long)]
+    graft_head: Option<PathBuf>,
+
+    /// Tailor a 0.00mm-clipping Genshin outfit directly onto the sculpted body (cryo_fontaine, pyro_crimson, electro_violet, gothic_noir)
+    #[arg(long)]
+    outfit_preset: Option<String>,
+
+    /// Camera framing mode for --render-turntable: "full" (full body) or "portrait" (head/face closeup)
+    #[arg(long, default_value = "full")]
+    camera_mode: String,
+
     /// Run BVH skin-vs-cloth clipping QA detector and exit
     #[arg(long)]
     qa_clip: bool,
@@ -104,7 +116,7 @@ struct Cli {
 fn load_initial_scene(
     cli: &Cli,
 ) -> Result<(Vec<Mesh>, Vec<hcs_core::MorphTarget>, Vec<hcs_io::VladTexture>)> {
-    let (mut meshes, morphs, textures) = match &cli.mesh {
+    let (mut meshes, mut morphs, mut textures) = match &cli.mesh {
         Some(path) => {
             let ext = path
                 .extension()
@@ -128,8 +140,10 @@ fn load_initial_scene(
         }
     };
 
+    let mut head_scale_hint = 1.0_f32;
     if let Some(bp_name) = cli.body_preset.as_deref() {
         if let Some(props) = hcs_core::BodyProportions::from_preset(bp_name) {
+            head_scale_hint = props.head_scale;
             for m in &mut meshes {
                 *m = hcs_core::sculpt_anime_body(m, &props);
             }
@@ -156,6 +170,34 @@ fn load_initial_scene(
         }
     }
 
+    // Tailor body-fitted 0.00mm-clipping outfit BEFORE head grafting so full-body height fractions stay exact
+    if let Some(outfit_name) = cli.outfit_preset.as_deref() {
+        if !meshes.is_empty() {
+            let (culled_body, mut outfit_pieces) =
+                hcs_core::tailor_outfit_for_body(&meshes[0], outfit_name);
+            meshes[0] = culled_body;
+            meshes.append(&mut outfit_pieces);
+        }
+    }
+
+    // Graft real textured Genshin head + 3D hair + jewel eyes + Shape Keys onto the sculpted body neck
+    if let Some(head_path) = &cli.graft_head {
+        if !meshes.is_empty() {
+            let head_doc = hcs_io::read_vlad(head_path)?;
+            let (headless_body, mut grafted_heads, mut grafted_morphs) =
+                hcs_core::graft_head_onto_body(
+                    &meshes[0],
+                    &head_doc.meshes,
+                    &head_doc.morphs,
+                    head_scale_hint,
+                );
+            meshes[0] = headless_body;
+            meshes.append(&mut grafted_heads);
+            morphs.append(&mut grafted_morphs);
+            textures.extend(head_doc.textures);
+        }
+    }
+
     Ok((meshes, morphs, textures))
 }
 
@@ -172,14 +214,50 @@ fn match_albedo_texture<'a>(
         return None;
     }
 
-    let keywords: &[&str] = if mlow.contains("head") || mlow.contains("face") {
+    // Important: Sclera (`白目` / `眼白`) uses the `face_*` texture atlas, NOT `hair_iris_*`!
+    let is_sclera = mesh_name.contains("白目") || mesh_name.contains("眼白") || mlow.contains("sclera");
+    let keywords: &[&str] = if is_sclera
+        || mlow.contains("head")
+        || mlow.contains("face")
+        || mesh_name.contains('面')
+        || mesh_name.contains('脸')
+        || mesh_name.contains('颜')
+        || mesh_name.contains('顔')
+        || mesh_name.contains('眉')
+        || mesh_name.contains('睫')
+        || mesh_name.contains('口')
+        || mesh_name.contains('舌')
+        || mesh_name.contains('齿')
+        || mesh_name.contains("二重")
+    {
         &["face", "head"]
-    } else if mlow.contains("hair") || mlow.contains("bang") {
+    } else if mlow.contains("iris")
+        || mlow.contains("eye")
+        || mesh_name.contains('目')
+        || mesh_name.contains('瞳')
+        || mesh_name.contains('眼')
+    {
+        &["iris", "eye", "hair_iris"]
+    } else if mlow.contains("front") || mlow.contains("sidelock") || mlow.contains("earcurtain") {
+        &["front_cards", "bangs", "hair"]
+    } else if mlow.contains("back") || mlow.contains("crown") {
+        &["back_curtain", "hair"]
+    } else if mlow.contains("bang") {
+        &["bangs", "hair"]
+    } else if mlow.contains("hair")
+        || mlow.contains("ponytail")
+        || mesh_name.contains('发')
+        || mesh_name.contains('髪')
+        || mesh_name.contains("头巾")
+        || mesh_name.contains("头饰")
+    {
         &["hair"]
-    } else if mlow.contains("body") || mlow.contains("skin") {
+    } else if mlow.contains("body")
+        || mlow.contains("skin")
+        || mesh_name.contains('体')
+        || mesh_name.contains('肌')
+    {
         &["body", "skin"]
-    } else if mlow.contains("eye") || mlow.contains("iris") {
-        &["iris", "eye"]
     } else {
         &[]
     };
@@ -704,11 +782,12 @@ fn main() -> Result<()> {
             .unwrap_or("character")
             .to_string();
         let manifest = hcs_core::CharacterManifest {
-            schema_version: "0.1.0".into(),
+            schema_version: "1.0.0".into(),
             name,
             archetype: hcs_core::Archetype::MediumFemale,
             scale_meters: cli.normalize_height.unwrap_or(1.68),
             slots: hcs_core::CharacterSlots::default(),
+            mesh_textures: Default::default(),
             npr: hcs_core::NprManifestConfig::default(),
         };
         let doc = hcs_io::VladDocument {
@@ -1027,9 +1106,16 @@ fn main() -> Result<()> {
         let height = (max_all.y - min_all.y).max(0.3);
 
         let mut cam = OrbitCamera::default();
-        cam.target = center;
-        cam.distance = (height * 1.9).clamp(0.8, 12.0);
-        cam.pitch = 0.08;
+        if cli.camera_mode.eq_ignore_ascii_case("portrait") {
+            let face_y = max_all.y - (height * 0.115).clamp(0.08, 0.22);
+            cam.target = Vec3::new(0.0, face_y, -0.025);
+            cam.distance = (height * 0.36).clamp(0.42, 0.95);
+            cam.pitch = 0.04;
+        } else {
+            cam.target = center;
+            cam.distance = (height * 1.9).clamp(0.8, 12.0);
+            cam.pitch = 0.08;
+        }
 
         let settings = NprSettings::default();
         let aspect = cli.width as f32 / cli.height.max(1) as f32;

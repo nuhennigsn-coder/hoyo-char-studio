@@ -114,6 +114,8 @@ pub struct CharacterManifest {
     pub scale_meters: f32,
     pub slots: CharacterSlots,
     #[serde(default)]
+    pub mesh_textures: std::collections::HashMap<String, String>,
+    #[serde(default)]
     pub npr: NprManifestConfig,
 }
 
@@ -142,6 +144,7 @@ mod tests {
             archetype: Archetype::MediumFemale,
             scale_meters: 1.62,
             slots: CharacterSlots::default(),
+            mesh_textures: Default::default(),
             npr: NprManifestConfig::default(),
         };
         let json = serde_json::to_string(&m).unwrap();

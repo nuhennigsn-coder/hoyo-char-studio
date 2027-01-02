@@ -51,6 +51,19 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return out;
 }
 
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+fn aces_filmic(x: vec3<f32>) -> vec3<f32> {
+    let a = 2.51;
+    let b = 0.03;
+    let c = 2.43;
+    let d = 0.59;
+    let e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let n = normalize(in.world_normal);
@@ -58,24 +71,38 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
 
     let ndotv = clamp(dot(n, v), 0.0, 1.0);
-    let denier_edge = pow(1.0 - ndotv, 1.65);
+    let denier_edge = pow(1.0 - ndotv, 1.45);
 
-    let albedo = textureSample(albedo_tex, npr_sampler, in.uv).rgb;
-    let skin_through = npr.base_color.rgb * vec3<f32>(0.96, 0.84, 0.78);
-    let stocking_dark = albedo * npr.shadow_color.rgb * 0.42;
+    let tex_rgba = textureSample(albedo_tex, npr_sampler, in.uv);
+    if (tex_rgba.a < 0.15) {
+        discard;
+    }
+    let albedo_lin = srgb_to_linear(tex_rgba.rgb);
+    let fabric_dye = albedo_lin * srgb_to_linear(in.color.rgb) * srgb_to_linear(npr.base_color.rgb);
+    let warm_skin_lin = srgb_to_linear(vec3<f32>(0.96, 0.83, 0.77));
 
-    // Translucent blend: warm skin at center, dense stocking at silhouette
-    var color = mix(skin_through * albedo, stocking_dark, smoothstep(0.12, 0.85, denier_edge));
+    // Sheer anime nylon blend: warm skin glowing subtly through dark denier at center, dense silk at grazing rim
+    let center_sheer = mix(fabric_dye, warm_skin_lin, 0.34);
+    let edge_dense = fabric_dye * 0.62;
+    var color = mix(center_sheer, edge_dense, smoothstep(0.08, 0.82, denier_edge));
+
+    // Opaque elastic/lace top cuff band along top 4.5% of thigh-high stocking (uv.y near 0)
+    let cuff_mask = 1.0 - smoothstep(0.036, 0.048, in.uv.y);
+    color = mix(color, fabric_dye * 0.55, cuff_mask);
 
     // Cel shadow ramp modulation
     let half_lambert = dot(n, l) * 0.5 + 0.5;
-    let ramp_u = clamp((half_lambert - npr.params0.x) / (max(npr.params0.y, 0.004) * 6.0) + 0.5, 0.01, 0.99);
-    let ramp = textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb;
-    color *= mix(vec3<f32>(0.68, 0.62, 0.72), vec3<f32>(1.0), ramp);
+    let ramp_u = clamp((half_lambert - npr.params0.x) / (max(npr.params0.y, 0.008) * 5.0) + 0.5, 0.01, 0.99);
+    let ramp = srgb_to_linear(textureSample(shadow_ramp_tex, npr_sampler, vec2<f32>(ramp_u, 0.5)).rgb);
+    let shadow_tint = srgb_to_linear(npr.shadow_color.rgb) * vec3<f32>(0.78, 0.70, 0.82);
+    color *= mix(shadow_tint, vec3<f32>(1.0), ramp);
 
-    // Subtle silk sheen along the grazing edge
-    let sheen = pow(1.0 - ndotv, max(npr.params0.z, 2.0)) * smoothstep(-0.1, 0.4, dot(n, l));
-    color += npr.rim_color.rgb * sheen * 0.22;
+    // Subtle anisotropic silk sheen along lit thigh/calf contour
+    let h = normalize(l + v);
+    let silk_spec = pow(clamp(dot(n, h), 0.0, 1.0), 22.0) * 0.09;
+    let rim_sheen = pow(1.0 - ndotv, max(npr.params0.z, 2.5)) * smoothstep(-0.1, 0.45, dot(n, l));
+    color += srgb_to_linear(npr.rim_color.rgb) * (rim_sheen * 0.14 + silk_spec);
 
+    color = aces_filmic(color * 1.12);
     return vec4<f32>(color, 1.0);
 }

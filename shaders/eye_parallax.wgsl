@@ -1,5 +1,4 @@
-// HoYoverse / Genshin-style Jewel Eye Parallax Shader
-// Features: view-angle iris parallax offset, always-lit jewel luminance, lower-iris caustic glow, and dual catchlights.
+// HoYoverse / Genshin-style Eye Parallax & Through-Hair Brow/Lash Shader (Linear sRGB + ACES Filmic)
 
 struct CameraUniform {
     view_proj: mat4x4<f32>,
@@ -51,29 +50,48 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return out;
 }
 
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
+fn aces_filmic(x: vec3<f32>) -> vec3<f32> {
+    let a = 2.51;
+    let b = 0.03;
+    let c = 2.43;
+    let d = 0.59;
+    let e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 fn shade_eye(in: VertexOut) -> vec4<f32> {
     let n = normalize(in.world_normal);
     let v = normalize(camera.camera_pos.xyz - in.world_pos);
     let l = normalize(npr.light_dir.xyz);
 
-    // Subtle concave iris parallax offset along view tangent
-    let parallax = vec2<f32>(v.x - n.x, -(v.y - n.y)) * 0.025;
-    let iris_uv = clamp(in.uv + parallax, vec2<f32>(0.01), vec2<f32>(0.99));
+    // Subtle atlas-safe concave iris parallax offset along view tangent
+    let parallax = vec2<f32>(v.x - n.x, -(v.y - n.y)) * 0.0028;
+    let iris_uv = clamp(in.uv + parallax, vec2<f32>(0.002), vec2<f32>(0.998));
 
-    // Genshin eyes stay luminous ("_EyeAlwaysLit") with gentle upper-lid shadow gradient
-    let albedo = textureSample(albedo_tex, npr_sampler, iris_uv).rgb;
-    let lid_shade = mix(0.82, 1.08, smoothstep(0.15, 0.78, in.uv.y));
-    var color = albedo * npr.base_color.rgb * in.color.rgb * lid_shade;
+    let tex_rgba = textureSample(albedo_tex, npr_sampler, iris_uv);
+    if (tex_rgba.a < 0.15) {
+        discard;
+    }
 
-    // Lower-iris concave caustic glow opposite the light direction
-    let caustic = smoothstep(0.45, 0.85, in.uv.y) * (0.20 + 0.15 * clamp(dot(n, l), 0.0, 1.0));
-    color += albedo * npr.rim_color.rgb * caustic;
+    // Genshin eyes stay luminous ("_EyeAlwaysLit") with true linear texture colors
+    let albedo = srgb_to_linear(tex_rgba.rgb);
+    let lid_shade = mix(0.95, 1.03, smoothstep(0.15, 0.80, in.uv.y));
+    var color = albedo * srgb_to_linear(npr.base_color.rgb) * srgb_to_linear(in.color.rgb) * lid_shade;
 
-    // Crisp dual anime specular catchlights
+    // Lower-iris concave caustic glow
+    let caustic = smoothstep(0.55, 0.90, in.uv.y) * (0.12 + 0.08 * clamp(dot(n, l), 0.0, 1.0));
+    color += albedo * srgb_to_linear(npr.rim_color.rgb) * caustic;
+
+    // Crisp anime specular catchlight
     let h = normalize(l + v);
-    let spec_main = smoothstep(0.975, 0.990, clamp(dot(n, h), 0.0, 1.0));
-    color += vec3<f32>(1.0, 0.99, 0.97) * spec_main * 0.65;
+    let spec_main = smoothstep(0.988, 0.996, clamp(dot(n, h), 0.0, 1.0));
+    color += vec3<f32>(1.0, 0.99, 0.97) * spec_main * 0.45;
 
+    color = aces_filmic(color * 1.08);
     return vec4<f32>(color, 1.0);
 }
 
@@ -85,5 +103,5 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 @fragment
 fn fs_through_hair(in: VertexOut) -> @location(0) vec4<f32> {
     let lit = shade_eye(in);
-    return vec4<f32>(lit.rgb, 0.38);
+    return vec4<f32>(lit.rgb, 0.36);
 }
