@@ -308,20 +308,27 @@ TOOLS = [
     },
     {
         "name": "celestia_compile",
-        "description": "Compile CelestiaDSL (.cel) source code or file into a rigged HoYoverse-style .vrm (VRM 1.0 + MToon 1.0) or .glb (glTF 2.0) 3D character using celestia/celc.",
+        "description": "Compile CelestiaDSL (.cel/.json) source code or file into a rigged 52-bone VRM 1.0 + MToon 1.0 (.vrm) or glTF 2.0 (.glb) 3D character using celestia/celc.",
         "inputSchema": {
             "type": "object",
             "required": ["out_path"],
             "properties": {
                 "cel_code": {"type": "string", "description": "Inline CelestiaDSL (.cel) source code"},
-                "cel_path": {"type": "string", "description": "Path to an existing .cel file"},
+                "cel_path": {"type": "string", "description": "Path to an existing .cel or .json file"},
                 "out_path": {"type": "string", "description": "Output path ending in .vrm or .glb"},
+                "base_mesh": {"type": "string", "description": "Optional base body .obj mesh path for radial wrap fitting"},
+                "export_layer": {
+                    "type": "string",
+                    "enum": ["all", "bald_body", "hair_only", "outfit_only"],
+                    "description": "Optional modular layer export mode (0.000mm drift, shared celestiaBounds)",
+                },
+                "strict_qa": {"type": "boolean", "default": False, "description": "Enable --strict-qa topology/ROM gate inside celc"},
             },
         },
     },
     {
         "name": "celestia_render_turnaround",
-        "description": "Compile a CelestiaDSL (.cel) character (or load a .vrm/.glb) and render a 4-view orthogonal T-pose turnaround PNG (Front, Left, Right, Back) for AI visual self-critique.",
+        "description": "Compile a CelestiaDSL (.cel) character (or load a .vrm/.glb) and render a 4-view orthogonal T-pose turnaround PNG (Front, Left, Right, Back) and optional 2x2 expression sheet for AI visual self-critique.",
         "inputSchema": {
             "type": "object",
             "required": ["out_png"],
@@ -332,6 +339,24 @@ TOOLS = [
                 "out_png": {"type": "string"},
                 "bald_pass": {"type": "boolean", "default": False},
                 "hair_only_pass": {"type": "boolean", "default": False},
+                "expression": {
+                    "type": "string",
+                    "enum": ["neutral", "blink", "aa", "ih", "ou", "happy"],
+                    "description": "Optional VRM 1.0 expression preset to apply",
+                },
+                "expr_sheet": {"type": "string", "description": "Optional output PNG path for 768x768 (2x2) expression sheet"},
+            },
+        },
+    },
+    {
+        "name": "celestia_audit",
+        "description": "Run the 15-Gate quantitative AAA QA auditor (celestia/tools/cel_audit.py) including 52-bone humanoid, 7-part eye + 3D oral box, and 6-pose FK+LBS ROM torture test on a .vrm/.glb file.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["model_path"],
+            "properties": {
+                "model_path": {"type": "string", "description": "Path to .vrm or .glb file to audit"},
+                "base_mesh": {"type": "boolean", "default": False, "description": "Use base-mesh cranial ratio bounds [0.80..1.05]"},
             },
         },
     },
@@ -525,8 +550,15 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             in_p = Path(args["cel_path"]).resolve()
         else:
             raise ValueError("celestia_compile requires either 'cel_code' or 'cel_path'")
+        cmd = [str(celc_bin), str(in_p), "-o", str(out_p)]
+        if args.get("base_mesh"):
+            cmd.extend(["--base-mesh", str(Path(args["base_mesh"]).resolve())])
+        if args.get("export_layer"):
+            cmd.append(f"--export-layer={args['export_layer']}")
+        if args.get("strict_qa"):
+            cmd.append("--strict-qa")
         proc = subprocess.run(
-            [str(celc_bin), str(in_p), "-o", str(out_p)],
+            cmd,
             capture_output=True,
             text=True,
         )
@@ -554,10 +586,26 @@ def _call_tool(name: str, args: dict[str, Any]) -> Any:
             cmd.append("--bald-pass")
         if args.get("hair_only_pass"):
             cmd.append("--hair-only-pass")
+        if args.get("expression"):
+            cmd.extend(["--expression", str(args["expression"])])
+        if args.get("expr_sheet"):
+            cmd.extend(["--expr-sheet", str(Path(args["expr_sheet"]).resolve())])
         proc = subprocess.run(cmd, capture_output=True, text=True)
         return {
             "returncode": proc.returncode,
             "out_png": str(out_png),
+            "model_path": str(model_p),
+            "stdout": proc.stdout,
+            "stderr": proc.stderr,
+        }
+    if name == "celestia_audit":
+        model_p = Path(args["model_path"]).resolve()
+        cmd = [sys.executable, str(REPO_ROOT / "celestia" / "tools" / "cel_audit.py"), str(model_p)]
+        if args.get("base_mesh"):
+            cmd.append("--base-mesh")
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        return {
+            "returncode": proc.returncode,
             "model_path": str(model_p),
             "stdout": proc.stdout,
             "stderr": proc.stderr,

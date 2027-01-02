@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cel-audit — 12-Gate Quantitative AAA Production QA for CelestiaDSL (.glb / .vrm).
+"""cel-audit — 15-Gate Quantitative AAA Production QA for CelestiaDSL (.glb / .vrm).
 
 Evaluates hard mathematical PASS/FAIL gates:
   1.  GATE_DEGEN_TRIS       — 0 degenerate triangles (area < 1e-8 m^2)
@@ -15,8 +15,11 @@ Evaluates hard mathematical PASS/FAIL gates:
   10. GATE_UV_ATLAS_PACKED  — finite TEXCOORD_0 in [0.0, 1.0], 0 pairwise submesh bbox overlaps
   11. GATE_DIFF_SKINNING    — Stratum-4 rigid hardware (Vision/CutoutTrim) 100% single-bone
                               (max(w) >= 0.99999) + >= 200 multi-bone blended verts (> 0.01)
-  12. GATE_VRM_EXPRESSIONS  — VRMC_vrm preset blink/aa/happy have morphTargetBinds +
+  12. GATE_VRM_EXPRESSIONS  — VRMC_vrm preset blink/aa/ih/ou/happy have morphTargetBinds +
                               meshes[0].primitives[0] has targets + non-zero facial POSITION deltas
+  13. GATE_HUMANOID_52      — >= 52 VRM 1.0 humanBones and >= 60 skeleton joints
+  14. GATE_ORAL_7EYE        — 7-part eye rig + mouth + 3D oral cavity + teeth materials present
+  15. GATE_ROM_6POSE        — 6-pose FK+LBS torture test (0 non-finite/exploded verts)
 """
 
 from __future__ import annotations
@@ -72,6 +75,184 @@ def _read_accessor(gltf: dict, bin_data: bytes, acc_idx: int) -> tuple[list[tupl
 
 def _rects_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
     return a[0] < b[1] and b[0] < a[1] and a[2] < b[3] and b[2] < a[3]
+
+
+def _mat4_identity() -> list[float]:
+    return [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ]
+
+
+def _mat4_mul_col(a: list[float] | tuple[float, ...], b: list[float] | tuple[float, ...]) -> list[float]:
+    """Column-major 4x4 matrix multiply (glTF convention): out = a * b."""
+    out = [0.0] * 16
+    for col in range(4):
+        c4 = col * 4
+        b0, b1, b2, b3 = b[c4], b[c4 + 1], b[c4 + 2], b[c4 + 3]
+        out[c4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3
+        out[c4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3
+        out[c4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+        out[c4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+    return out
+
+
+def _quat_mul(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
+def _quat_from_euler_xyz(rx_deg: float, ry_deg: float, rz_deg: float) -> tuple[float, float, float, float]:
+    hx = math.radians(rx_deg) * 0.5
+    hy = math.radians(ry_deg) * 0.5
+    hz = math.radians(rz_deg) * 0.5
+    cx, sx = math.cos(hx), math.sin(hx)
+    cy, sy = math.cos(hy), math.sin(hy)
+    cz, sz = math.cos(hz), math.sin(hz)
+    return (
+        sx * cy * cz + cx * sy * sz,
+        cx * sy * cz - sx * cy * sz,
+        cx * cy * sz + sx * sy * cz,
+        cx * cy * cz - sx * sy * sz,
+    )
+
+
+def _mat4_from_trs(t: tuple[float, float, float], q: tuple[float, float, float, float], s: tuple[float, float, float]) -> list[float]:
+    qx, qy, qz, qw = q
+    sx, sy, sz = s
+    xx, yy, zz = qx * qx, qy * qy, qz * qz
+    xy, xz, yz = qx * qy, qx * qz, qy * qz
+    wx, wy, wz = qw * qx, qw * qy, qw * qz
+    return [
+        (1.0 - 2.0 * (yy + zz)) * sx, (2.0 * (xy + wz)) * sx,         (2.0 * (xz - wy)) * sx,         0.0,
+        (2.0 * (xy - wz)) * sy,         (1.0 - 2.0 * (xx + zz)) * sy, (2.0 * (yz + wx)) * sy,         0.0,
+        (2.0 * (xz + wy)) * sz,         (2.0 * (yz - wx)) * sz,         (1.0 - 2.0 * (xx + yy)) * sz, 0.0,
+        t[0], t[1], t[2], 1.0,
+    ]
+
+
+def _eval_rom_6poses(gltf: dict, bin_data: bytes, max_y: float) -> tuple[bool, str]:
+    """Pure-stdlib glTF FK + LBS torture test across 6 extreme ROM poses."""
+    skins = gltf.get("skins", [])
+    if not skins:
+        return False, "no skins defined"
+    skin = skins[0]
+    joints: list[int] = skin.get("joints", [])
+    if not joints or "inverseBindMatrices" not in skin:
+        return False, "skin missing joints or inverseBindMatrices"
+
+    nodes = gltf.get("nodes", [])
+    ibm_rows, _ = _read_accessor(gltf, bin_data, skin["inverseBindMatrices"])
+    if len(ibm_rows) < len(joints):
+        return False, f"ibm count {len(ibm_rows)} < joints {len(joints)}"
+
+    hb = gltf.get("extensions", {}).get("VRMC_vrm", {}).get("humanoid", {}).get("humanBones", {})
+    bone_to_node = {k: v["node"] for k, v in hb.items() if isinstance(v, dict) and "node" in v}
+
+    parent_of: dict[int, int] = {}
+    for ni, nd in enumerate(nodes):
+        for ch in nd.get("children", []):
+            parent_of[ch] = ni
+
+    # Build lightweight vertex sample from every primitive (stride to keep pure-stdlib fast)
+    samples: list[tuple[float, float, float, int, int, int, int, float, float, float, float]] = []
+    for prim in gltf["meshes"][0]["primitives"]:
+        attrs = prim["attributes"]
+        if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+            continue
+        pos, _ = _read_accessor(gltf, bin_data, attrs["POSITION"])
+        jnt, _ = _read_accessor(gltf, bin_data, attrs["JOINTS_0"])
+        wgt, _ = _read_accessor(gltf, bin_data, attrs["WEIGHTS_0"])
+        step = max(1, len(pos) // 80)
+        for i in range(0, len(pos), step):
+            vx, vy, vz = pos[i]
+            j0, j1, j2, j3 = int(jnt[i][0]), int(jnt[i][1]), int(jnt[i][2]), int(jnt[i][3])
+            w0, w1, w2, w3 = wgt[i]
+            samples.append((vx, vy, vz, j0, j1, j2, j3, w0, w1, w2, w3))
+
+    if not samples:
+        return False, "no skinned vertices found"
+
+    poses: list[tuple[str, dict[str, tuple[float, float, float]]]] = [
+        ("A_Pose_40deg",      {"leftUpperArm": (0.0, 0.0, -40.0), "rightUpperArm": (0.0, 0.0, 40.0)}),
+        ("Arms_Overhead_135deg", {"leftUpperArm": (0.0, 0.0, 135.0), "rightUpperArm": (0.0, 0.0, -135.0)}),
+        ("Elbow_Knee_110deg", {"leftLowerArm": (0.0, 110.0, 0.0), "rightLowerArm": (0.0, -110.0, 0.0),
+                               "leftLowerLeg": (-110.0, 0.0, 0.0), "rightLowerLeg": (-110.0, 0.0, 0.0)}),
+        ("Spine_Twist_35deg", {"spine": (0.0, 18.0, 0.0), "chest": (0.0, 17.0, 0.0)}),
+        ("Deep_Stride_75deg", {"leftUpperLeg": (75.0, 0.0, 0.0), "rightUpperLeg": (-45.0, 0.0, 0.0),
+                               "leftLowerLeg": (-40.0, 0.0, 0.0)}),
+        ("Head_Turn_Pitch",   {"neck": (12.0, 20.0, 0.0), "head": (15.0, 30.0, 0.0)}),
+    ]
+
+    limit = 4.0 * max(max_y, 1.0)
+    nonfinite = 0
+    exploded = 0
+    worst_coord = 0.0
+    n_joints = len(joints)
+
+    for _, rot_map in poses:
+        rot_override: dict[int, tuple[float, float, float, float]] = {}
+        for bname, (rx, ry, rz) in rot_map.items():
+            ni = bone_to_node.get(bname)
+            if ni is not None:
+                rot_override[ni] = _quat_from_euler_xyz(rx, ry, rz)
+
+        world_cache: dict[int, list[float]] = {}
+
+        def get_world(ni: int) -> list[float]:
+            if ni in world_cache:
+                return world_cache[ni]
+            nd = nodes[ni]
+            t_raw = nd.get("translation", (0.0, 0.0, 0.0))
+            q_raw = nd.get("rotation", (0.0, 0.0, 0.0, 1.0))
+            s_raw = nd.get("scale", (1.0, 1.0, 1.0))
+            t = (float(t_raw[0]), float(t_raw[1]), float(t_raw[2]))
+            q = (float(q_raw[0]), float(q_raw[1]), float(q_raw[2]), float(q_raw[3]))
+            s = (float(s_raw[0]), float(s_raw[1]), float(s_raw[2]))
+            if ni in rot_override:
+                q = _quat_mul(q, rot_override[ni])
+            local = _mat4_from_trs(t, q, s)
+            par = parent_of.get(ni)
+            wm = _mat4_mul_col(get_world(par), local) if par is not None else local
+            world_cache[ni] = wm
+            return wm
+
+        skin_mats = [_mat4_mul_col(get_world(joints[ji]), ibm_rows[ji]) for ji in range(n_joints)]
+
+        for vx, vy, vz, j0, j1, j2, j3, w0, w1, w2, w3 in samples:
+            ox = oy = oz = 0.0
+            for ji, w in ((j0, w0), (j1, w1), (j2, w2), (j3, w3)):
+                if w <= 0.0:
+                    continue
+                if ji < 0 or ji >= n_joints:
+                    nonfinite += 1
+                    continue
+                m = skin_mats[ji]
+                ox += w * (m[0] * vx + m[4] * vy + m[8]  * vz + m[12])
+                oy += w * (m[1] * vx + m[5] * vy + m[9]  * vz + m[13])
+                oz += w * (m[2] * vx + m[6] * vy + m[10] * vz + m[14])
+            if not (math.isfinite(ox) and math.isfinite(oy) and math.isfinite(oz)):
+                nonfinite += 1
+                continue
+            mc = max(abs(ox), abs(oy), abs(oz))
+            if mc > worst_coord:
+                worst_coord = mc
+            if mc > limit:
+                exploded += 1
+
+    ok = (nonfinite == 0) and (exploded == 0)
+    return ok, (
+        f"poses=6, sampled_verts={len(samples)}, nonfinite={nonfinite}, exploded={exploded}, "
+        f"max_coord={worst_coord:.3f}m (limit={limit:.3f}m)"
+    )
 
 
 def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tuple[str, bool, str]]]:
@@ -335,7 +516,7 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
 
     # Gate 12: VRM 1.0 Expressions & Real Facial Morph Targets
     presets = gltf.get("extensions", {}).get("VRMC_vrm", {}).get("expressions", {}).get("preset", {})
-    req_presets = ("blink", "aa", "happy")
+    req_presets = ("blink", "aa", "ih", "ou", "happy")
     missing_or_empty = [k for k in req_presets if not presets.get(k, {}).get("morphTargetBinds")]
     p0_targets = prims[0].get("targets", []) if prims else []
 
@@ -364,12 +545,52 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
         )
     )
 
+    # Gate 13: VRM 1.0 52-Bone Humanoid + >=60 Skeleton Joints (twist + spring bones)
+    hb = gltf.get("extensions", {}).get("VRMC_vrm", {}).get("humanoid", {}).get("humanBones", {})
+    n_hb = len(hb)
+    skins = gltf.get("skins", [])
+    n_joints = len(skins[0].get("joints", [])) if skins else 0
+    results.append(
+        (
+            "GATE_HUMANOID_52",
+            n_hb >= 52 and n_joints >= 60,
+            f"humanBones={n_hb} (req: >=52), skin_joints={n_joints} (req: >=60)",
+        )
+    )
+
+    # Gate 14: 7-Part Eye Rig + Mouth + 3D Oral Cavity & Teeth Materials
+    mat_names = {m.get("name", "") for m in materials}
+    req_oral_7eye = (
+        "Mat_Face_EyeSclera",
+        "Mat_Face_EyeShadow",
+        "Mat_Face_EyeIris",
+        "Mat_Face_EyePupil",
+        "Mat_Face_EyeHighlight",
+        "Mat_Face_Eyelashes",
+        "Mat_Face_Eyebrows",
+        "Mat_Face_Mouth",
+        "Mat_Face_OralCavity",
+        "Mat_Face_Teeth",
+    )
+    missing_oral = [mn for mn in req_oral_7eye if mn not in mat_names]
+    results.append(
+        (
+            "GATE_ORAL_7EYE",
+            len(missing_oral) == 0,
+            f"present={len(req_oral_7eye) - len(missing_oral)}/{len(req_oral_7eye)}, missing={missing_oral}",
+        )
+    )
+
+    # Gate 15: 6-Pose FK + LBS Range-of-Motion Torture Test
+    rom_ok, rom_detail = _eval_rom_6poses(gltf, bin_data, all_verts_max_y)
+    results.append(("GATE_ROM_6POSE", rom_ok, rom_detail))
+
     all_pass = all(ok for _, ok, _ in results)
     return all_pass, results
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="cel-audit: 12-Gate Quantitative QA for CelestiaDSL")
+    ap = argparse.ArgumentParser(description="cel-audit: 15-Gate Quantitative QA for CelestiaDSL")
     ap.add_argument("vrm", type=Path, help="Input .vrm or .glb file")
     ap.add_argument(
         "--base-mesh",

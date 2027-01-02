@@ -1,0 +1,100 @@
+character "Astral_Hydro_Sovereign_v14" {
+    archetype: tall_female {
+        height: 1.74m
+        bust_scale: 0.70
+        leg_ratio: 0.56
+    }
+
+    palette {
+        abyss_navy: #162238
+        hydro_azure: #2E78D2
+        astral_cyan: #6CE5FF
+        lining_indigo: #1D1736
+        ivory_silk: #F2F6FC
+        gold_regalia: #F2C96B
+        hair_silver_blue: #DCE8F8
+        hair_shadow_blue: #5E76A6
+    }
+
+    face {
+        profile_canon: ricketts_anime_standard
+        blush_zones: [cheeks, nose_tip, shoulders, knees] (intensity: 0.30, tint: #FF8C8C)
+
+        eyes {
+            shape: sharp_upturned
+            slant: 6deg
+            iris_dome_depth: 1.9mm
+            iris_gradient: (top: #123D7A, bottom: #6CE5FF)
+            pupil: star(scale: 0.42, color: #0A182E)
+            highlights: dual_anime_catchlight(primary_size: 1.7mm, secondary_size: 0.7mm)
+            eyelashes: sculpted_3d(clumps: 4, outer_flare: 3.4mm, color: #192238)
+            upper_lid_crease: carved_line(offset: 2.5mm)
+        }
+
+        mouth {
+            cavity: full_3d_oral_box
+            fang: subtle_left_canine
+            lip_gloss_dot: 0.45
+        }
+    }
+
+    hair {
+        shader: cel_hair(color: palette.hair_silver_blue, shadow_tint: palette.hair_shadow_blue)
+        base_cap { volume: 0.38 }
+        fringe "astral_bangs" { strands: 7 length: eyebrow_level curve: inward_soft }
+        side_locks { length: collarbone taper: sharp_point }
+        ahoge { height: 6cm curl: 28deg }
+        braid "sovereign_braid" {
+            origin: head.occipital
+            type: single_thick
+            length: natural_waist
+            accessory_at(0.1): ribbon_bow(color: palette.hydro_azure, scale: 0.5)
+        }
+    }
+
+    outfit {
+        layer 1 "ivory_bodice" {
+            type: wrap_bodice(top: sweetheart, bottom: natural_waist)
+            material: silk(color: palette.ivory_silk, lining_color: palette.lining_indigo)
+            trim(edges.top): gold_piping(color: palette.gold_regalia, width: 7mm)
+        }
+        layer 2 "hydro_pleated_skirt" {
+            type: pleated_skirt(pleats: 20, length: mid_thigh, flare: 0.60)
+            material: silk(color: palette.abyss_navy, lining_color: palette.lining_indigo)
+            trim(edges.top): gold_piping(color: palette.gold_regalia, width: 5mm)
+        }
+        layer 3 "sovereign_vest" {
+            type: structured_vest(cut: cropped_asymmetric)
+            material: velvet(color: palette.hydro_azure, lining_color: palette.lining_indigo)
+            cutout(chest.sternum): teardrop(size: 5cm)
+            trim(edges.top): gold_piping(color: palette.gold_regalia, width: 5mm)
+        }
+        layer 4 "hydro_swallowtails" {
+            attach_to: waist.back
+            type: split_swallowtail(count: 2, length: knee_level, flare: 0.72)
+            material: silk(color: palette.abyss_navy, lining_color: palette.hydro_azure)
+            ornament_at(waist.back): rigid_metal_brooch(shape: rhombus_vision, gem_color: #6CE5FF)
+            physics: bone_chain(segments: 4, stiffness: 0.28)
+        }
+        sleeves {
+            symmetry: mirrored
+            type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
+            material: silk(color: palette.ivory_silk)
+        }
+        legwear {
+            symmetry: mirrored
+            type: thigh_high_stockings(top_cut: scalloped, skin_squeeze: 0.9mm)
+            material: sheer_tulle(color: #161C2E, opacity: 0.80)
+        }
+        footwear {
+            symmetry: mirrored
+            type: heeled_boots(height: mid_calf, heel: 6cm)
+            material: leather_matte(color: #141B2D)
+        }
+    }
+
+    rigging {
+        standard: humanoid_vrm1
+        facial_blendshapes: anime_arkit_52
+    }
+}

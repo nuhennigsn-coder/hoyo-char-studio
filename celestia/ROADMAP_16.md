@@ -1,27 +1,29 @@
-# CelestiaDSL — Rastreador de los 16 Desafíos de Ingeniería
+# CelestiaDSL — Rastreador de los 16 Desafíos de Ingeniería (16/16 COMPLETADOS)
 
-- [x] **Desafío 01** — Generador Dual de Esquemas (`./celc --emit-schemas` -> `.gbnf` + `JSON Schema`, ampliado v1.3 + entrada `CelJSON`)
+- [x] **Desafío 01** — Generador Dual de Esquemas (`./celc --emit-schemas` -> `.gbnf` + `JSON Schema`, ampliado v1.4 + `--emit-json` round-trip bit-exacto con `BLAKE3`)
 - [x] **Desafío 02** — Motor Cromático `OKLab` + `OKLabContrastPass` + sombras cálidas MToon 1.0
-- [x] **Desafío 03** — Diagnósticos Deterministas `AI-Repair` en 1 línea + suite de 50 scripts ASan/UBSan
-- [x] **Desafío 04** — Cuerpo Completo en Pose T Ortogonal con Uniones $C^1$ y simetría bilateral verificada
-- [x] **Desafío 05** — Manos Estilizadas Anime Articulables (5 dedos + `Hand_L`/`Hand_R` en VRM 1.0)
-- [x] **Desafío 06** — Rostro Anime 3D (esclerótica + iris coloreado por `iris_primary` + `eye_shape`)
-- [x] **Desafío 07** — Sastrería de Extremidades (`detached_puff_cuff`, `thigh_high_stockings`, `heeled_boots`)
-- [x] **Desafío 08** — Recortes Internos Geodésicos (`cutout(chest.sternum): diamond` + bisel dorado en inglete)
+- [x] **Desafío 03** — Diagnósticos Deterministas `AI-Repair` en 1 línea + suite de 50 scripts ASan/UBSan (`crashes=0`)
+- [x] **Desafío 04** — Cuerpo Completo en Pose T Ortogonal con Uniones $C^1$ y simetría bilateral verificada (`mean_x=-0.000000`)
+- [x] **Desafío 05** — Manos Estilizadas Anime Articulables (5 dedos con 3 falanges cada uno + 30 huesos de dedos en VRM 1.0)
+- [x] **Desafío 06** — Rostro Anime 3D con aparato ocular de 7 piezas (iris cóncavo, pupila flotante `diamond`/`star`/`slit`/`round` con paralaje, destellos duales, sombra palpebral, pestañas 3D, cejas) + caja bucal 3D (`Face_OralCavity` + `Face_Teeth` + colmillo opcional `fang`)
+- [x] **Desafío 07** — Sastrería de Extremidades (`detached_puff_cuff`, `thigh_high_stockings`, `heeled_boots`, tapas cerradas de puño)
+- [x] **Desafío 08** — Recortes Internos Geodésicos (`diamond`, `teardrop`, `heart_stylized`, `keyhole` + bisel dorado en inglete) + forro interior contrastante (`Layer%u_SwallowtailLining`)
 - [x] **Desafío 09** — Eliminación Analítica de Geometría Oculta (*Topological Occlusion Culling* + `--no-cull`)
 - [x] **Desafío 10** — Empaquetado de *Vertex Colors* NPR (`COLOR_0` 16-bit normalizado: `R=AO`, `G=Thresh`, `B=Outline`, `A=Spec`)
 - [x] **Desafío 11** — Horneador Procedural de Mapa SDF Facial de 16 Bits (`./celc --bake-sdf out/face_sdf_16bit.pgm`)
 - [x] **Desafío 12** — Empaquetador de Atlas UV Rectificado multi-prioridad (`pack_uv_atlas_soa`, padding ≥8 px, 0% solapamiento + hoja de inspección `--uv-atlas`)
-- [x] **Desafío 13** — Auto-Rigging Humanoide 52 Huesos y *Skinning* Diferencial por Material (hardware rígido Stratum-4 `1.0` + transiciones suaves multi-hueso `smoothstepf`)
-- [x] **Desafío 14** — Exportador Nativo `VRM 1.0` Completo (`SpringBones` en trenzas/faldones/capas + Morph Targets faciales reales `blink`/`aa`/`happy` en `VRMC_vrm.expressions.preset`)
-- [ ] **Desafío 15** — Fusión de Kernels SIMD (`AVX2`/`AVX-512`) y Backend `Vulkan Compute`
-- [x] **Desafío 16** — Renderizador Ortogonal Headless de 4 Vistas con sombreado Phong toon por píxel + AO `COLOR_0` + `--uv-atlas` (`render_turnaround.py`) + MCP `celestia_render_turnaround`
+- [x] **Desafío 13** — Auto-Rigging Humanoide 52 Huesos Oficiales VRM 1.0 + 4 *twist bones* + 8 *SpringBones* (64 joints totales) y *Skinning* Diferencial por Material (hardware rígido Stratum-4 `1.0` + transiciones suaves multi-hueso)
+- [x] **Desafío 14** — Exportador Nativo `VRM 1.0` Completo (`SpringBones` en trenzas/faldones/capas + 5 Morph Targets faciales reales `blink`/`aa`/`ih`/`ou`/`happy` en `VRMC_vrm.expressions.preset`)
+- [x] **Desafío 15** — Fusión de Kernels SIMD (`AVX2+FMA`: LUT `TorsoAzimuthCache`, remapeo UV 8-wide, auditoría de normales 8-wide) y Backend `Vulkan Compute` (`libvulkan.so.1` probe dinámico con fallback limpio, shader GLSL 450 `celestia/shaders/celestia_eval.comp` y emisor binario SPIR-V 1.3 `./celc --emit-spirv`)
+- [x] **Desafío 16** — Renderizador Ortogonal Headless de 4 Vistas (`render_turnaround.py`) con sombreado Phong toon por píxel, AO `COLOR_0`, `--uv-atlas`, `--expression`/`--expr-sheet` 2×2, registro de cámara `celestiaBounds` con deriva `0 px`, y MCP `celestia_render_turnaround` / `celestia_audit`
 
-## Hitos de QA e Integración v1.3
-- **`cel-audit` de 12 Compuertas Cuantitativas (`tools/cel_audit.py`)**: mantiene las 9 compuertas base (`GATE_DEGEN_TRIS`, `GATE_2MANIFOLD`, `GATE_LOD0_BUDGET`, `GATE_UNIT_NORMALS`, `GATE_CRANIAL_DEPTH` con fallback `[0.80..1.05]` usando `y > 0.84*max_y` para `--base-mesh` sin `Mat_Head_AnimeFace`, `GATE_NO_BLACK_OUTLINE`, `GATE_SKIN_WEIGHTS`, `GATE_VRM1_SCHEMA`, `GATE_SPRING_CHAINS`) y añade:
-  - `GATE_UV_ATLAS_PACKED` (Desafío 12): UVs finitas en `[0.0, 1.0]` y `0` solapamientos de bounding-box entre submeshes.
-  - `GATE_DIFF_SKINNING` (Desafío 13): hardware Stratum-4 (`Vision`/`CutoutTrim`) 100% rígido a 1 hueso (`max(w) >= 0.99999`) + `>= 200` vértices orgánicos/ropa con transición suave multi-hueso (`>= 2` pesos `> 0.01`).
-  - `GATE_VRM_EXPRESSIONS` (Desafío 14): presets `blink`, `aa` y `happy` con `morphTargetBinds` no vacíos, `targets` en `meshes[0].primitives[0]` y deltas `POSITION` no nulos en al menos una primitiva facial.
+## Hitos de QA e Integración v1.4 (16/16 Desafíos + 15 Compuertas)
+- **`cel-audit` de 15 Compuertas Cuantitativas (`tools/cel_audit.py`)**: mantiene las 12 compuertas v1.3 (con Gate 12 ampliado a `blink`, `aa`, `ih`, `ou`, `happy`) y añade:
+  - `GATE_HUMANOID_52`: `>= 52` `humanBones` oficiales VRM 1.0 y `>= 60` joints en el esqueleto (`64` emitidos).
+  - `GATE_ORAL_7EYE`: presencia verificada del aparato ocular de 7 piezas, boca, `Mat_Face_OralCavity` y `Mat_Face_Teeth`.
+  - `GATE_ROM_6POSE`: prueba de tortura FK+LBS en stdlib puro sobre 6 poses extremas (`A_Pose_40deg`, `Arms_Overhead_135deg`, `Elbow_Knee_110deg`, `Spine_Twist_35deg`, `Deep_Stride_75deg`, `Head_Turn_Pitch`) con `0` vértices no finitos o explotados.
+- **Showcase estrella v1.4**: `examples/astral_hydro_sovereign_v14.cel` (`tall_female`, `1.74m`, pupila `star`, caja bucal 3D + colmillo `fang`, recorte `teardrop`, falda plisada, faldones `split_swallowtail` con forro contrastante, broche rígido Vision, `100` líneas -> `53,019` triángulos).
+- **Suite de los 7 Goals (`tests/run_v14_goals_qa.py`)**: **7/7 PASS**, incluyendo **15/15** en los 6 modelos de prueba (`emerald_pyro_alchemist`, `cryo_archon_duelist`, `aaa_alchemist_v12`, `electro_ronin_male`, `astral_hydro_sovereign_v14` y `aaa_alchemist_v12 --base-mesh`).
 - **Pipeline `--base-mesh <mesh.obj>`**: perfil radial cilíndrico `ObjBodyProfile` para ajuste conforme sin clipping, occlusion culling sobre torso OBJ y ensamblaje completo de rostro/cabello/mangas/medias/botas.
-- **Perfilado de Rendimiento (`--bench`)**: temporización por fase en milisegundos con `clock_gettime(CLOCK_MONOTONIC)` (`[CEL-BENCH]`).
-- **Showcase masculino**: `examples/electro_ronin_male.cel` (`tall_male`, `1.76m`, `high_ponytail`, 4 capas con `draped_cape` + `lining_color` + `rigid_metal_brooch`).
+- **Perfilado de Rendimiento (`--bench`)**: temporización por fase en milisegundos con `clock_gettime(CLOCK_MONOTONIC)` (`[CEL-BENCH]`, backends `--backend=auto|avx2|scalar|vulkan`).
+- **Exportación Modular (`--export-layer=all|bald_body|hair_only|outfit_only`)**: `0.000000 m` de deriva en vértices y `celestiaBounds` idénticos.

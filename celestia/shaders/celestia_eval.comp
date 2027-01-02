@@ -1,0 +1,87 @@
+#version 450
+// CelestiaDSL v1.4 — Fused Vulkan Compute Kernel (Desafío 15)
+// Evaluates parametric anime torso / wrap-garment surface points, unit normals,
+// and baked NPR COLOR_0 attributes directly into CelMeshSoA GPU storage buffers.
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 0) buffer PosX { float pos_x[]; };
+layout(std430, binding = 1) buffer PosY { float pos_y[]; };
+layout(std430, binding = 2) buffer PosZ { float pos_z[]; };
+layout(std430, binding = 3) buffer NormX { float norm_x[]; };
+layout(std430, binding = 4) buffer NormY { float norm_y[]; };
+layout(std430, binding = 5) buffer NormZ { float norm_z[]; };
+layout(std430, binding = 6) buffer VColR { uint vcol_r[]; };
+
+layout(push_constant) uniform CelestiaParams {
+    uint  grid_u;
+    uint  grid_v;
+    float height_m;
+    float bust_scale;
+    float layer_offset_m;
+    uint  is_male;
+} pc;
+
+float smoothstepf(float e0, float e1, float x) {
+    float t = clamp((x - e0) / max(e1 - e0, 1e-6), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float gaussf(float x, float mu, float sig) {
+    float d = (x - mu) / max(sig, 1e-5);
+    return exp(-0.5 * d * d);
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.x;
+    uint stride = pc.grid_u + 1u;
+    uint total = stride * (pc.grid_v + 1u);
+    if (gid >= total) return;
+
+    uint iv = gid / stride;
+    uint iu = gid % stride;
+    float u = float(iu) / float(pc.grid_u);
+    float t = float(iv) / float(pc.grid_v);
+
+    float H = pc.height_m;
+    float th = (u - 0.5) * 6.28318530718;
+    float sth = sin(th);
+    float cth = cos(th);
+
+    float male_k = float(pc.is_male);
+    float rx_hip   = mix(0.034, 0.020, male_k) * H * gaussf(t, 0.16, 0.16);
+    float rx_waist = mix(0.056, 0.064, male_k) * H;
+    float rx_rib   = mix(0.022, 0.029, male_k) * H * smoothstepf(0.45, 0.78, t) * (1.0 - smoothstepf(0.84, 0.96, t));
+    float rx_neck  = mix(0.024, 0.027, male_k) * H;
+
+    float rz_hip   = mix(0.024, 0.019, male_k) * H * gaussf(t, 0.15, 0.16);
+    float rz_waist = mix(0.042, 0.046, male_k) * H;
+    float rz_rib   = mix(0.016, 0.020, male_k) * H * smoothstepf(0.45, 0.76, t) * (1.0 - smoothstepf(0.83, 0.96, t));
+    float rz_neck  = mix(0.024, 0.027, male_k) * H;
+
+    float nb = smoothstepf(0.86, 0.97, t);
+    float rx = mix(rx_waist + rx_hip + rx_rib, rx_neck, nb);
+    float rz = mix(rz_waist + rz_hip + rz_rib, rz_neck, nb);
+
+    float front = max(0.0, cth);
+    float b_lobe = exp(-pow((abs(sth) - 0.42) / 0.34, 2.0)) + 0.45 * exp(-pow(sth / 0.28, 2.0));
+    float bust_z = mix((0.018 + 0.036 * pc.bust_scale), 0.010, male_k) * H * gaussf(t, 0.69, 0.085) * front * b_lobe;
+
+    float back = max(0.0, -cth);
+    float glute_z = mix(0.021, 0.014, male_k) * H * gaussf(t, 0.15, 0.11) * back * exp(-pow((abs(sth) - 0.36) / 0.36, 2.0));
+    float sp_z = H * (0.011 * gaussf(t, 0.45, 0.16) - 0.010 * gaussf(t, 0.14, 0.14));
+
+    vec3 n = normalize(vec3(sth / max(rx, 0.001), 0.11 * (0.55 - t), cth / max(rz, 0.001)));
+    float y = H * (0.46 + t * 0.405);
+    vec3 p = vec3(rx * sth, y, sp_z + rz * cth + bust_z - glute_z) + n * pc.layer_offset_m;
+
+    pos_x[gid]  = p.x;
+    pos_y[gid]  = p.y;
+    pos_z[gid]  = p.z;
+    norm_x[gid] = n.x;
+    norm_y[gid] = n.y;
+    norm_z[gid] = n.z;
+
+    float ao = 0.92 - 0.14 * gaussf(t, 0.94, 0.05) - 0.10 * gaussf(t, 0.08, 0.06);
+    vcol_r[gid] = uint(clamp(ao, 0.2, 1.0) * 65535.0);
+}

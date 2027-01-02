@@ -107,8 +107,24 @@ def _load_glb(path: Path) -> tuple[dict, bytes]:
     return gltf, bin_data
 
 
-def _load_prims(path: Path, bald_pass: bool = False, hair_only: bool = False):
+def _load_prims(
+    path: Path,
+    bald_pass: bool = False,
+    hair_only: bool = False,
+    expression: str | None = None,
+    expr_weight: float = 1.0,
+):
     gltf, bin_data = _load_glb(path)
+    cel_bounds = gltf.get("asset", {}).get("extras", {}).get("celestiaBounds")
+    target_names: list[str] = gltf["meshes"][0].get("extras", {}).get("targetNames", [])
+    expr_idx = -1
+    if expression and expression.lower() != "neutral":
+        req = expression.lower()
+        for i, tn in enumerate(target_names):
+            if tn.lower() == req:
+                expr_idx = i
+                break
+
     prims = []
     for p in gltf["meshes"][0]["primitives"]:
         mat = gltf["materials"][p["material"]]
@@ -122,6 +138,14 @@ def _load_prims(path: Path, bald_pass: bool = False, hair_only: bool = False):
         pos, ap, _ = _read_flat_accessor(gltf, bin_data, attrs["POSITION"])
         nrm, _, _ = _read_flat_accessor(gltf, bin_data, attrs["NORMAL"])
         idx, _, _ = _read_flat_accessor(gltf, bin_data, p["indices"])
+
+        # Apply VRM/glTF morph target deltas when an expression is requested
+        if expr_idx >= 0:
+            targets = p.get("targets", [])
+            if expr_idx < len(targets) and "POSITION" in targets[expr_idx]:
+                deltas, _, _ = _read_flat_accessor(gltf, bin_data, targets[expr_idx]["POSITION"])
+                w = float(expr_weight)
+                pos = tuple(pos[i] + deltas[i] * w for i in range(len(pos)))
 
         ao = None
         if "COLOR_0" in attrs:
@@ -145,7 +169,7 @@ def _load_prims(path: Path, bald_pass: bool = False, hair_only: bool = False):
         mn = ap.get("min")
         mx = ap.get("max")
         prims.append((mname, pos, nrm, idx, ao, lit_lin, shd_lin, lit_rgb, mn, mx))
-    return prims
+    return prims, cel_bounds
 
 
 def _scene_bounds(prims) -> tuple[float, float]:
@@ -189,7 +213,10 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
 
     for mname, pos, nrm, idx, ao_arr, lit_lin, shd_lin, lit_rgb, _, _ in prims:
         clean_name = mname[4:] if mname.startswith("Mat_") else mname
-        always_lit = clean_name.startswith("Face_Eye") or clean_name == "Face_Mouth"
+        always_lit = (
+            clean_name.startswith("Face_Eye")
+            or clean_name in ("Face_Mouth", "Face_OralCavity", "Face_Teeth")
+        )
         lr, lg, lb = lit_lin
         sr, sg, sb = shd_lin
         dr, dg, db = lr - sr, lg - sg, lb - sb
@@ -316,9 +343,26 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                     sheet[si + 2] = 56
 
 
-def render_turnaround(in_path: Path, out_png: Path, tile_size: int = 320, bald_pass: bool = False, hair_only: bool = False) -> Path:
-    prims = _load_prims(in_path, bald_pass=bald_pass, hair_only=hair_only)
-    min_y, max_y = _scene_bounds(prims)
+def render_turnaround(
+    in_path: Path,
+    out_png: Path,
+    tile_size: int = 320,
+    bald_pass: bool = False,
+    hair_only: bool = False,
+    expression: str | None = None,
+    expr_weight: float = 1.0,
+) -> Path:
+    prims, cel_bounds = _load_prims(
+        in_path,
+        bald_pass=bald_pass,
+        hair_only=hair_only,
+        expression=expression,
+        expr_weight=expr_weight,
+    )
+    if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
+        min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
+    else:
+        min_y, max_y = _scene_bounds(prims)
     span = max(1.78, (max_y - min_y) * 1.08)
     y_focus = 0.86 if max_y <= 1.72 else 0.5 * (min_y + max_y)
     w, h = tile_size * 2, tile_size * 2
@@ -331,8 +375,7 @@ def render_turnaround(in_path: Path, out_png: Path, tile_size: int = 320, bald_p
     return out_png
 
 
-def render_face_closeup(in_path: Path, out_png: Path, size: int = 384) -> Path:
-    prims = _load_prims(in_path)
+def _face_camera(prims, cel_bounds, size: int) -> tuple[float, float]:
     y_focus = 1.545
     scale = size / 0.34
     head_prim = next((p for p in prims if p[0] == "Mat_Head_AnimeFace" and p[8] and p[9]), None)
@@ -342,13 +385,50 @@ def render_face_closeup(in_path: Path, out_png: Path, size: int = 384) -> Path:
         y_focus = 0.5 * (mn[1] + mx[1]) - hh * 0.04
         scale = size / max(0.30, hh * 1.45)
     else:
-        _, max_y = _scene_bounds(prims)
+        if cel_bounds and "maxY" in cel_bounds:
+            max_y = float(cel_bounds["maxY"])
+        else:
+            _, max_y = _scene_bounds(prims)
         if max_y > 0.2:
             y_focus = max_y * 0.92
             scale = size / (max_y * 0.24)
+    return y_focus, scale
+
+
+def render_face_closeup(
+    in_path: Path,
+    out_png: Path,
+    size: int = 384,
+    expression: str | None = None,
+    expr_weight: float = 1.0,
+) -> Path:
+    prims, cel_bounds = _load_prims(in_path, expression=expression, expr_weight=expr_weight)
+    y_focus, scale = _face_camera(prims, cel_bounds, size)
     sheet = bytearray([232] * (size * size * 3))
     _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0)
     _write_png_rgb(out_png, size, size, sheet)
+    return out_png
+
+
+def render_expression_sheet(in_path: Path, out_png: Path, tile_size: int = 384) -> Path:
+    """Render a 2x2 close-up expression sheet: NEUTRAL, BLINK, AA_ORAL_BOX, HAPPY."""
+    w, h = tile_size * 2, tile_size * 2
+    sheet = bytearray([232] * (w * h * 3))
+    panels = (
+        ("NEUTRAL", "neutral", 0.0),
+        ("BLINK", "blink", 1.0),
+        ("AA_ORAL_BOX", "aa", 1.0),
+        ("HAPPY", "happy", 1.0),
+    )
+    for i, (label, expr_name, weight) in enumerate(panels):
+        prims, cel_bounds = _load_prims(in_path, expression=expr_name, expr_weight=weight)
+        y_focus, scale = _face_camera(prims, cel_bounds, tile_size)
+        ox = (i % 2) * tile_size
+        oy = (i // 2) * tile_size
+        _raster_scene(prims, 0.0, tile_size, scale, tile_size * 0.5, tile_size * 0.54, y_focus,
+                      sheet, w, ox, oy)
+        _draw_label(sheet, w, ox + 10, oy + 10, label, (240, 244, 255))
+    _write_png_rgb(out_png, w, h, sheet)
     return out_png
 
 
@@ -594,20 +674,40 @@ def render_uv_atlas(in_path: Path, out_png: Path, size: int = 1024) -> Path:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="CelestiaDSL smooth barycentric 4-view turnaround & UV atlas renderer")
+    ap = argparse.ArgumentParser(description="CelestiaDSL smooth barycentric 4-view turnaround, expression & UV atlas renderer")
     ap.add_argument("input", type=Path)
     ap.add_argument("-o", "--out", type=Path, required=True)
     ap.add_argument("--size", type=int, default=320)
     ap.add_argument("--closeup", type=Path, default=None, help="Optional face close-up PNG output")
     ap.add_argument("--uv-atlas", type=Path, default=None, help="Optional 1024x1024 UV atlas inspection sheet PNG")
+    ap.add_argument("--expression", type=str, default=None, help="Optional VRM expression preset (blink|aa|ih|ou|happy)")
+    ap.add_argument("--weight", type=float, default=1.0, help="Expression morph weight (default: 1.0)")
+    ap.add_argument("--expr-sheet", type=Path, default=None, help="Optional 768x768 (2x2) expression sheet PNG")
     ap.add_argument("--bald-pass", action="store_true")
     ap.add_argument("--hair-only-pass", action="store_true")
     args = ap.parse_args()
-    out = render_turnaround(args.input, args.out, tile_size=args.size, bald_pass=args.bald_pass, hair_only=args.hair_only_pass)
+    out = render_turnaround(
+        args.input,
+        args.out,
+        tile_size=args.size,
+        bald_pass=args.bald_pass,
+        hair_only=args.hair_only_pass,
+        expression=args.expression,
+        expr_weight=args.weight,
+    )
     print(f"[CELESTIA TURNAROUND OK] Rendered 4-view sheet -> {out}")
     if args.closeup:
-        render_face_closeup(args.input, args.closeup, size=384)
+        render_face_closeup(
+            args.input,
+            args.closeup,
+            size=384,
+            expression=args.expression,
+            expr_weight=args.weight,
+        )
         print(f"[CELESTIA CLOSEUP OK] Rendered face close-up -> {args.closeup}")
+    if args.expr_sheet:
+        render_expression_sheet(args.input, args.expr_sheet, tile_size=384)
+        print(f"[CELESTIA EXPR SHEET OK] Rendered 2x2 expression sheet -> {args.expr_sheet}")
     if args.uv_atlas:
         render_uv_atlas(args.input, args.uv_atlas, size=1024)
         print(f"[CELESTIA UV ATLAS OK] Rendered 1024x1024 UV sheet -> {args.uv_atlas}")

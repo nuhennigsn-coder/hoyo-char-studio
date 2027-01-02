@@ -32,8 +32,10 @@ def main() -> None:
     bin_data = data[bin_off:]
 
     hb = gltf["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]
-    assert len(hb) == 17, f"Expected 17 humanBones, got {len(hb)}"
-    assert "leftHand" in hb and "rightHand" in hb
+    assert len(hb) == 52, f"Expected 52 VRM 1.0 humanBones, got {len(hb)}"
+    for req in ("hips", "upperChest", "leftShoulder", "leftHand", "leftToes",
+                "leftIndexDistal", "rightThumbDistal", "rightLittleDistal"):
+        assert req in hb, f"Missing required VRM 1.0 bone: {req}"
 
     # Inspect Body_AnimeSkin (primitive 0)
     prim = gltf["meshes"][0]["primitives"][0]
@@ -77,7 +79,7 @@ def main() -> None:
     assert degen == 0, f"Found {degen} degenerate triangles in Body_AnimeSkin"
 
     out_vrm.unlink(missing_ok=True)
-    print(f"[LEVEL 2 QA PASS] Body_AnimeSkin verts={vc} | tris={ic // 3} | degen=0 | mean_x={mean_x:.6f} | humanBones=17")
+    print(f"[LEVEL 2 QA PASS] Body_AnimeSkin verts={vc} | tris={ic // 3} | degen=0 | mean_x={mean_x:.6f} | humanBones=52")
 
 
 if __name__ == "__main__":
