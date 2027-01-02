@@ -199,12 +199,226 @@ def _decode_glb_png_rgb(gltf: dict, bin_data: bytes) -> tuple[int, int, list[flo
     return (w, h, tex_r, tex_g, tex_b)
 
 
+def _quat_from_euler_xyz(rx_deg: float, ry_deg: float, rz_deg: float) -> tuple[float, float, float, float]:
+    rx = math.radians(rx_deg) * 0.5
+    ry = math.radians(ry_deg) * 0.5
+    rz = math.radians(rz_deg) * 0.5
+    cx, sx = math.cos(rx), math.sin(rx)
+    cy, sy = math.cos(ry), math.sin(ry)
+    cz, sz = math.cos(rz), math.sin(rz)
+    return (
+        sx * cy * cz + cx * sy * sz,
+        cx * sy * cz - sx * cy * sz,
+        cx * cy * sz + sx * sy * cz,
+        cx * cy * cz - sx * sy * sz,
+    )
+
+
+def _quat_mul(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
+def _mat4_from_trs(
+    t: tuple[float, float, float],
+    q: tuple[float, float, float, float],
+    s: tuple[float, float, float],
+) -> list[float]:
+    x, y, z, w = q
+    xx, yy, zz = x * x, y * y, z * z
+    xy, xz, yz = x * y, x * z, y * z
+    wx, wy, wz = w * x, w * y, w * z
+    sx, sy, sz = s
+    return [
+        (1.0 - 2.0 * (yy + zz)) * sx, (2.0 * (xy + wz)) * sx,         (2.0 * (xz - wy)) * sx,         0.0,
+        (2.0 * (xy - wz)) * sy,         (1.0 - 2.0 * (xx + zz)) * sy, (2.0 * (yz + wx)) * sy,         0.0,
+        (2.0 * (xz + wy)) * sz,         (2.0 * (yz - wx)) * sz,         (1.0 - 2.0 * (xx + yy)) * sz, 0.0,
+        t[0],                           t[1],                           t[2],                           1.0,
+    ]
+
+
+def _mat4_mul_col(a: list[float], b: list[float]) -> list[float]:
+    out = [0.0] * 16
+    for col in range(4):
+        c4 = col * 4
+        b0, b1, b2, b3 = b[c4], b[c4 + 1], b[c4 + 2], b[c4 + 3]
+        out[c4 + 0] = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3
+        out[c4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3
+        out[c4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+        out[c4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+    return out
+
+
+_HERO_IDLE_POSE: dict[str, tuple[float, float, float]] = {
+    "spine": (0.0, 3.5, 1.2),
+    "chest": (0.0, 4.5, -1.0),
+    "neck": (-1.5, -3.5, 1.2),
+    "head": (-2.0, -7.5, 2.2),
+    "leftShoulder": (0.0, 0.0, -6.0),
+    "rightShoulder": (0.0, 0.0, 6.0),
+    "leftUpperArm": (3.0, -7.0, -52.0),
+    "rightUpperArm": (3.0, 7.0, 52.0),
+    "leftLowerArm": (0.0, -20.0, -6.0),
+    "rightLowerArm": (0.0, 20.0, 6.0),
+    "leftHand": (0.0, -6.0, -8.0),
+    "rightHand": (0.0, 6.0, 8.0),
+    "leftIndexProximal": (0.0, 0.0, -10.0),
+    "leftIndexIntermediate": (0.0, 0.0, -10.0),
+    "leftIndexDistal": (0.0, 0.0, -10.0),
+    "leftMiddleProximal": (0.0, 0.0, -10.0),
+    "leftMiddleIntermediate": (0.0, 0.0, -10.0),
+    "leftMiddleDistal": (0.0, 0.0, -10.0),
+    "leftRingProximal": (0.0, 0.0, -10.0),
+    "leftRingIntermediate": (0.0, 0.0, -10.0),
+    "leftRingDistal": (0.0, 0.0, -10.0),
+    "leftLittleProximal": (0.0, 0.0, -10.0),
+    "leftLittleIntermediate": (0.0, 0.0, -10.0),
+    "leftLittleDistal": (0.0, 0.0, -10.0),
+    "rightIndexProximal": (0.0, 0.0, 10.0),
+    "rightIndexIntermediate": (0.0, 0.0, 10.0),
+    "rightIndexDistal": (0.0, 0.0, 10.0),
+    "rightMiddleProximal": (0.0, 0.0, 10.0),
+    "rightMiddleIntermediate": (0.0, 0.0, 10.0),
+    "rightMiddleDistal": (0.0, 0.0, 10.0),
+    "rightRingProximal": (0.0, 0.0, 10.0),
+    "rightRingIntermediate": (0.0, 0.0, 10.0),
+    "rightRingDistal": (0.0, 0.0, 10.0),
+    "rightLittleProximal": (0.0, 0.0, 10.0),
+    "rightLittleIntermediate": (0.0, 0.0, 10.0),
+    "rightLittleDistal": (0.0, 0.0, 10.0),
+    "leftUpperLeg": (-2.0, 0.0, -1.8),
+    "rightUpperLeg": (2.0, 0.0, 2.0),
+    "leftFoot": (2.0, 0.0, 1.8),
+    "rightFoot": (-2.0, 0.0, -2.0),
+}
+
+
+def _pose_prims_lbs(
+    gltf: dict,
+    bin_data: bytes,
+    prims: list,
+    rot_map: dict[str, tuple[float, float, float]],
+) -> list:
+    """Apply pure-stdlib glTF VRM 1.0 Forward-Kinematics + Linear Blend Skinning to prims."""
+    skins = gltf.get("skins", [])
+    hb = gltf.get("extensions", {}).get("VRMC_vrm", {}).get("humanoid", {}).get("humanBones", {})
+    if not skins or not hb:
+        return prims
+    skin = skins[0]
+    joints: list[int] = skin.get("joints", [])
+    if not joints or "inverseBindMatrices" not in skin:
+        return prims
+
+    nodes = gltf.get("nodes", [])
+    ibm_acc = gltf["accessors"][skin["inverseBindMatrices"]]
+    ibm_bv = gltf["bufferViews"][ibm_acc["bufferView"]]
+    ibm_off = ibm_bv.get("byteOffset", 0) + ibm_acc.get("byteOffset", 0)
+    ibm_flat = struct.unpack_from(f"<{ibm_acc['count'] * 16}f", bin_data, ibm_off)
+    n_joints = len(joints)
+    ibm_mats = [list(ibm_flat[j * 16 : (j + 1) * 16]) for j in range(n_joints)]
+
+    bone_to_node = {k: v["node"] for k, v in hb.items() if isinstance(v, dict) and "node" in v}
+    parent_of: dict[int, int] = {}
+    for ni, nd in enumerate(nodes):
+        for ch in nd.get("children", []):
+            parent_of[ch] = ni
+
+    rot_override: dict[int, tuple[float, float, float, float]] = {}
+    for bname, (rx, ry, rz) in rot_map.items():
+        ni = bone_to_node.get(bname)
+        if ni is not None:
+            rot_override[ni] = _quat_from_euler_xyz(rx, ry, rz)
+
+    world_cache: dict[int, list[float]] = {}
+
+    def get_world(ni: int) -> list[float]:
+        wm = world_cache.get(ni)
+        if wm is not None:
+            return wm
+        nd = nodes[ni]
+        tr = nd.get("translation", (0.0, 0.0, 0.0))
+        qr = nd.get("rotation", (0.0, 0.0, 0.0, 1.0))
+        sr = nd.get("scale", (1.0, 1.0, 1.0))
+        q = (float(qr[0]), float(qr[1]), float(qr[2]), float(qr[3]))
+        if ni in rot_override:
+            q = _quat_mul(q, rot_override[ni])
+        local = _mat4_from_trs((float(tr[0]), float(tr[1]), float(tr[2])), q, (float(sr[0]), float(sr[1]), float(sr[2])))
+        par = parent_of.get(ni)
+        wm = _mat4_mul_col(get_world(par), local) if par is not None else local
+        world_cache[ni] = wm
+        return wm
+
+    skin_mats = [_mat4_mul_col(get_world(joints[ji]), ibm_mats[ji]) for ji in range(n_joints)]
+    raw_prims = gltf["meshes"][0]["primitives"]
+    posed = []
+    for p_tuple, rp in zip(prims, raw_prims):
+        attrs = rp["attributes"]
+        if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+            posed.append(p_tuple)
+            continue
+        jnt_flat, _, j_nc = _read_flat_accessor(gltf, bin_data, attrs["JOINTS_0"])
+        wgt_flat, _, w_nc = _read_flat_accessor(gltf, bin_data, attrs["WEIGHTS_0"])
+        pos = p_tuple[1]
+        nrm = p_tuple[2]
+        vc = len(pos) // 3
+        new_pos = [0.0] * len(pos)
+        new_nrm = [0.0] * len(nrm)
+        min_x = min_y = min_z = 1e9
+        max_x = max_y = max_z = -1e9
+        sqrt = math.sqrt
+        for i in range(vc):
+            i3 = i * 3
+            vx, vy, vz = pos[i3], pos[i3 + 1], pos[i3 + 2]
+            nx, ny, nz = nrm[i3], nrm[i3 + 1], nrm[i3 + 2]
+            ij = i * j_nc
+            iw = i * w_nc
+            ox = oy = oz = 0.0
+            onx = ony = onz = 0.0
+            for k in range(4):
+                w = wgt_flat[iw + k]
+                if w <= 0.0:
+                    continue
+                ji = int(jnt_flat[ij + k])
+                if ji < 0 or ji >= n_joints:
+                    continue
+                m = skin_mats[ji]
+                ox += w * (m[0] * vx + m[4] * vy + m[8]  * vz + m[12])
+                oy += w * (m[1] * vx + m[5] * vy + m[9]  * vz + m[13])
+                oz += w * (m[2] * vx + m[6] * vy + m[10] * vz + m[14])
+                onx += w * (m[0] * nx + m[4] * ny + m[8]  * nz)
+                ony += w * (m[1] * nx + m[5] * ny + m[9]  * nz)
+                onz += w * (m[2] * nx + m[6] * ny + m[10] * nz)
+            nl = sqrt(onx * onx + ony * ony + onz * onz + 1e-12)
+            new_pos[i3], new_pos[i3 + 1], new_pos[i3 + 2] = ox, oy, oz
+            new_nrm[i3], new_nrm[i3 + 1], new_nrm[i3 + 2] = onx / nl, ony / nl, onz / nl
+            if ox < min_x: min_x = ox
+            if oy < min_y: min_y = oy
+            if oz < min_z: min_z = oz
+            if ox > max_x: max_x = ox
+            if oy > max_y: max_y = oy
+            if oz > max_z: max_z = oz
+        pl = list(p_tuple)
+        pl[1] = tuple(new_pos)
+        pl[2] = tuple(new_nrm)
+        pl[12] = [min_x, min_y, min_z] if vc > 0 else p_tuple[12]
+        pl[13] = [max_x, max_y, max_z] if vc > 0 else p_tuple[13]
+        posed.append(tuple(pl))
+    return posed
+
+
 def _load_prims(
     path: Path,
     bald_pass: bool = False,
     hair_only: bool = False,
     expression: str | None = None,
     expr_weight: float = 1.0,
+    pose_rot_map: dict[str, tuple[float, float, float]] | None = None,
 ):
     gltf, bin_data = _load_glb(path)
     atlas = _decode_glb_png_rgb(gltf, bin_data)
@@ -288,6 +502,8 @@ def _load_prims(
         mn = ap.get("min")
         mx = ap.get("max")
         prims.append((mname, pos, nrm, idx, col_r, col_g, col_b, col_a, lit_lin, shd_lin, lit_rgb, ink_rgb, mn, mx, uvs, has_tex, shade_mul))
+    if pose_rot_map:
+        prims = _pose_prims_lbs(gltf, bin_data, prims, pose_rot_map)
     return prims, cel_bounds, atlas
 
 
@@ -758,8 +974,8 @@ def render_expression_sheet(in_path: Path, out_png: Path, tile_size: int = 384) 
 
 
 def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: int = 540) -> Path:
-    """Render a 960x540 (2x2 SSAA) dual-panel 3/4 HoYoverse hero showcase card."""
-    prims, cel_bounds, atlas = _load_prims(in_path)
+    """Render a 960x540 (2x2 SSAA) dual-panel posed 3/4 HoYoverse hero showcase card."""
+    prims, cel_bounds, atlas = _load_prims(in_path, pose_rot_map=_HERO_IDLE_POSE)
     if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
         min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
     else:
