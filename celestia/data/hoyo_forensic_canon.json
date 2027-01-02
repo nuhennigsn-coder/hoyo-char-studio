@@ -1,5 +1,5 @@
 {
-  "source": "Google Drive ANIME/ (official HoYoverse PMX + 06_Ingenieria_Inversa_Ropa)",
+  "source": "Google Drive ANIME/ (7 official HoYoverse PMX + 06_Ingenieria_Inversa_Ropa)",
   "pmx_forensics": {
     "Acheron": {
       "pmx_version": 2.0,
@@ -8,6 +8,22 @@
       "height_pmx_units": 21.9,
       "height_m_est": 1.752,
       "wingspan_m_est": 1.224
+    },
+    "Aglaea": {
+      "pmx_version": 2.0,
+      "vertices": 35559,
+      "triangles": 54008,
+      "height_pmx_units": 21.429,
+      "height_m_est": 1.714,
+      "wingspan_m_est": 1.157
+    },
+    "Anaxa": {
+      "pmx_version": 2.0,
+      "vertices": 27807,
+      "triangles": 42466,
+      "height_pmx_units": 21.789,
+      "height_m_est": 1.743,
+      "wingspan_m_est": 1.283
     },
     "Asta": {
       "pmx_version": 2.0,
