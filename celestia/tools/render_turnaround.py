@@ -147,7 +147,7 @@ def _load_prims(
                 w = float(expr_weight)
                 pos = tuple(pos[i] + deltas[i] * w for i in range(len(pos)))
 
-        ao = None
+        col_r = col_g = col_b = col_a = None
         if "COLOR_0" in attrs:
             col_flat, col_acc, col_nc = _read_flat_accessor(gltf, bin_data, attrs["COLOR_0"])
             ctype = col_acc["componentType"]
@@ -158,24 +158,33 @@ def _load_prims(
             else:
                 inv = 1.0
             vc = col_acc["count"]
-            ao = [max(0.0, min(1.0, col_flat[i * col_nc] * inv)) for i in range(vc)]
+            col_r = [max(0.0, min(1.0, col_flat[i * col_nc] * inv)) for i in range(vc)]
+            if col_nc >= 2:
+                col_g = [max(0.0, min(1.0, col_flat[i * col_nc + 1] * inv)) for i in range(vc)]
+            if col_nc >= 3:
+                col_b = [max(0.0, min(1.0, col_flat[i * col_nc + 2] * inv)) for i in range(vc)]
+            if col_nc >= 4:
+                col_a = [max(0.0, min(1.0, col_flat[i * col_nc + 3] * inv)) for i in range(vc)]
 
         base = mat["pbrMetallicRoughness"]["baseColorFactor"][:3]
         mtoon = mat.get("extensions", {}).get("VRMC_materials_mtoon")
         shade = mtoon["shadeColorFactor"][:3] if mtoon else [c * 0.65 for c in base]
+        outline_col = mtoon.get("outlineColorFactor", [0.18, 0.16, 0.22])[:3] if mtoon else [0.18, 0.16, 0.22]
         lit_lin = (float(base[0]), float(base[1]), float(base[2]))
         shd_lin = (float(shade[0]), float(shade[1]), float(shade[2]))
+        ink_rgb = (_lin_to_u8(outline_col[0] * 0.85), _lin_to_u8(outline_col[1] * 0.85), _lin_to_u8(outline_col[2] * 0.85))
         lit_rgb = (_lin_to_u8(base[0]), _lin_to_u8(base[1]), _lin_to_u8(base[2]))
         mn = ap.get("min")
         mx = ap.get("max")
-        prims.append((mname, pos, nrm, idx, ao, lit_lin, shd_lin, lit_rgb, mn, mx))
+        prims.append((mname, pos, nrm, idx, col_r, col_g, col_b, col_a, lit_lin, shd_lin, lit_rgb, ink_rgb, mn, mx))
     return prims, cel_bounds
 
 
 def _scene_bounds(prims) -> tuple[float, float]:
     min_y = 1e9
     max_y = -1e9
-    for _, pos, _, _, _, _, _, _, mn, mx in prims:
+    for p in prims:
+        pos, mn, mx = p[1], p[12], p[13]
         if mn and mx:
             if mn[1] < min_y:
                 min_y = mn[1]
@@ -194,34 +203,78 @@ def _scene_bounds(prims) -> tuple[float, float]:
 
 
 def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy: float, y_focus: float,
-                  sheet: bytearray, sheet_w: int, ox: int, oy: int) -> None:
+                  sheet: bytearray, sheet_w: int, ox: int, oy: int, ssaa: int = 2) -> None:
+    hi = size * ssaa
+    hi_scale = scale * ssaa
+    hi_cx = cx * ssaa
+    hi_cy = cy * ssaa
+
     rad = math.radians(yaw_deg)
     ca, sa = math.cos(rad), math.sin(rad)
-    # Normalized key light direction in view space
-    lx, ly, lz = 0.35, 0.42, 0.84
+    # Normalized key light direction in view space (classic 3/4 HoYoverse front-top key)
+    lx, ly, lz = 0.34, 0.44, 0.83
     ll = math.sqrt(lx * lx + ly * ly + lz * lz)
     lx /= ll
     ly /= ll
     lz /= ll
+    # Half vector for anisotropic hair Angel-Ring & metallic MatCap specular (V = (0,0,1))
+    hx, hy, hz = lx, ly, lz + 1.0
+    hl = math.sqrt(hx * hx + hy * hy + hz * hz)
+    hx /= hl
+    hy /= hl
+    hz /= hl
 
-    zbuf = [-1e9] * (size * size)
-    mask = bytearray(size * size)
+    # Vertical studio gradient backdrop (#ECEFF6 -> #D8DDEA) for crisp pale/silver hair contrast
+    hi_buf = bytearray(hi * hi * 3)
+    inv_hm = 1.0 / max(1, hi - 1)
+    for py in range(hi):
+        t = py * inv_hm
+        br = int(236.0 - 20.0 * t + 0.5)
+        bg = int(239.0 - 18.0 * t + 0.5)
+        bb = int(246.0 - 12.0 * t + 0.5)
+        row_px = bytes((br, bg, bb)) * hi
+        srow = py * hi * 3
+        hi_buf[srow : srow + hi * 3] = row_px
+
+    zbuf = [-1e9] * (hi * hi)
+    mask = bytearray(hi * hi)
+    ow_buf = bytearray(hi * hi)  # 0..255 outline weight per pixel
+    ink_r_buf = bytearray(hi * hi)
+    ink_g_buf = bytearray(hi * hi)
+    ink_b_buf = bytearray(hi * hi)
+
     lut = _LIN_TO_U8_LUT
     lut_max = _LUT_MAX
     smoothstep = _smoothstep
     sqrt = math.sqrt
 
-    for mname, pos, nrm, idx, ao_arr, lit_lin, shd_lin, lit_rgb, _, _ in prims:
+    for mname, pos, nrm, idx, cr_arr, cg_arr, cb_arr, ca_arr, lit_lin, shd_lin, lit_rgb, ink_rgb, _, _ in prims:
         clean_name = mname[4:] if mname.startswith("Mat_") else mname
-        always_lit = (
-            clean_name.startswith("Face_Eye")
-            or clean_name in ("Face_Mouth", "Face_OralCavity", "Face_Teeth")
-        )
+        is_iris = (clean_name == "Face_EyeIris")
+        is_eye_other = (clean_name.startswith("Face_Eye") and not is_iris)
+        is_mouth_part = clean_name in ("Face_Mouth", "Face_OralCavity", "Face_Teeth")
+        is_skin = clean_name in ("Head_AnimeFace", "Body_AnimeSkin")
+        is_head_skin = (clean_name == "Head_AnimeFace")
+        is_hair = (clean_name == "Hair_StrandField")
+        is_metal = ("GoldTrim" in clean_name) or ("CutoutTrim" in clean_name) or ("VisionFrame" in clean_name)
+        is_gem = ("VisionGem" in clean_name)
+        always_lit = is_eye_other or is_mouth_part
+
         lr, lg, lb = lit_lin
         sr, sg, sb = shd_lin
         dr, dg, db = lr - sr, lg - sg, lb - sb
         ar_u8, ag_u8, ab_u8 = lit_rgb
-        has_ao = ao_arr is not None
+        ir_u8, ig_u8, ib_u8 = ink_rgb
+        if is_head_skin:
+            ow_u8 = 95
+        elif always_lit or is_iris:
+            ow_u8 = 0
+        else:
+            ow_u8 = 230
+
+        has_r = cr_arr is not None
+        has_g = cg_arr is not None
+        has_a = ca_arr is not None
         ic = len(idx)
 
         for t in range(0, ic, 3):
@@ -238,9 +291,9 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
             rbz = -bx * sa + bz * ca
             rcz = -cxp * sa + czp * ca
 
-            x0, y0 = cx + rax * scale, cy - (ay - y_focus) * scale
-            x1, y1 = cx + rbx * scale, cy - (by - y_focus) * scale
-            x2, y2 = cx + rcx * scale, cy - (cyp - y_focus) * scale
+            x0, y0 = hi_cx + rax * hi_scale, hi_cy - (ay - y_focus) * hi_scale
+            x1, y1 = hi_cx + rbx * hi_scale, hi_cy - (by - y_focus) * hi_scale
+            x2, y2 = hi_cx + rcx * hi_scale, hi_cy - (cyp - y_focus) * hi_scale
 
             area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
             if abs(area) < 1e-4:
@@ -248,13 +301,12 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
             inv_area = 1.0 / area
 
             minx = max(0, int(math.floor(min(x0, x1, x2))))
-            maxx = min(size - 1, int(math.ceil(max(x0, x1, x2))))
+            maxx = min(hi - 1, int(math.ceil(max(x0, x1, x2))))
             miny = max(0, int(math.floor(min(y0, y1, y2))))
-            maxy = min(size - 1, int(math.ceil(max(y0, y1, y2))))
+            maxy = min(hi - 1, int(math.ceil(max(y0, y1, y2))))
             if minx > maxx or miny > maxy:
                 continue
 
-            # Precompute barycentric step increments
             dw0_dx = (y1 - y2) * inv_area
             dw1_dx = (y2 - y0) * inv_area
             px0f = minx + 0.5
@@ -271,17 +323,16 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                 rn2x = n2x * ca + n2z * sa
                 rn2z = -n2x * sa + n2z * ca
 
-                if has_ao:
-                    ao0, ao1, ao2 = ao_arr[ia], ao_arr[ib], ao_arr[icv]
-                else:
-                    ao0 = ao1 = ao2 = 1.0
+                ao0, ao1, ao2 = (cr_arr[ia], cr_arr[ib], cr_arr[icv]) if has_r else (1.0, 1.0, 1.0)
+                g0, g1, g2 = (cg_arr[ia], cg_arr[ib], cg_arr[icv]) if (has_g and is_head_skin) else (0.5, 0.5, 0.5)
+                a0, a1, a2 = (ca_arr[ia], ca_arr[ib], ca_arr[icv]) if (has_a and is_iris) else (0.5, 0.5, 0.5)
 
             for py in range(miny, maxy + 1):
                 pyf = py + 0.5
                 w0 = ((x1 - px0f) * (y2 - pyf) - (x2 - px0f) * (y1 - pyf)) * inv_area
                 w1 = ((x2 - px0f) * (y0 - pyf) - (x0 - px0f) * (y2 - pyf)) * inv_area
-                zrow = py * size
-                srow = ((oy + py) * sheet_w + ox) * 3
+                zrow = py * hi
+                srow = zrow * 3
 
                 for px in range(minx, maxx + 1):
                     if w0 >= -1e-6 and w1 >= -1e-6:
@@ -292,55 +343,163 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                             if zval > zbuf[zi]:
                                 zbuf[zi] = zval
                                 mask[zi] = 1
+                                ow_buf[zi] = ow_u8
+                                ink_r_buf[zi] = ir_u8
+                                ink_g_buf[zi] = ig_u8
+                                ink_b_buf[zi] = ib_u8
                                 si = srow + px * 3
                                 if always_lit:
-                                    sheet[si] = ar_u8
-                                    sheet[si + 1] = ag_u8
-                                    sheet[si + 2] = ab_u8
+                                    hi_buf[si] = ar_u8
+                                    hi_buf[si + 1] = ag_u8
+                                    hi_buf[si + 2] = ab_u8
+                                elif is_iris:
+                                    # Jewel iris dome: dark upper limbus -> luminous lower crescent
+                                    lum = w0 * ao0 + w1 * ao1 + w2 * ao2
+                                    sp = w0 * a0 + w1 * a1 + w2 * a2
+                                    if lum < 0.55:
+                                        kt = lum / 0.55
+                                        cr = sr * 0.52 * (1.0 - kt) + lr * kt
+                                        cg = sg * 0.52 * (1.0 - kt) + lg * kt
+                                        cb = sb * 0.52 * (1.0 - kt) + lb * kt
+                                    else:
+                                        kt = (lum - 0.55) / 0.45
+                                        boost = 1.0 + 0.38 * kt
+                                        glow = 0.06 * kt * sp
+                                        cr = lr * boost + glow
+                                        cg = lg * boost + glow
+                                        cb = lb * boost + glow
+                                    hi_buf[si] = 0 if cr <= 0.0 else (255 if cr >= 1.0 else lut[int(cr * lut_max + 0.5)])
+                                    hi_buf[si + 1] = 0 if cg <= 0.0 else (255 if cg >= 1.0 else lut[int(cg * lut_max + 0.5)])
+                                    hi_buf[si + 2] = 0 if cb <= 0.0 else (255 if cb >= 1.0 else lut[int(cb * lut_max + 0.5)])
                                 else:
-                                    # Per-pixel barycentric normal interpolation (Phong toon)
                                     nx = w0 * rn0x + w1 * rn1x + w2 * rn2x
                                     ny = w0 * n0y + w1 * n1y + w2 * n2y
                                     nz = w0 * rn0z + w1 * rn1z + w2 * rn2z
                                     inv_nl = 1.0 / sqrt(nx * nx + ny * ny + nz * nz + 1e-12)
-                                    ndotl = (nx * lx + ny * ly + nz * lz) * inv_nl
+                                    nx *= inv_nl
+                                    ny *= inv_nl
+                                    nz *= inv_nl
+                                    ndotl = nx * lx + ny * ly + nz * lz
 
-                                    # Soft-edged cel terminator + gentle lit curvature lift
-                                    toon = smoothstep(-0.02, 0.14, ndotl)
+                                    # Soft cel terminator
+                                    toon = smoothstep(-0.04, 0.14, ndotl)
                                     cr = sr + dr * toon
                                     cg = sg + dg * toon
                                     cb = sb + db * toon
                                     if ndotl > 0.14:
-                                        lift = 1.0 + 0.06 * (ndotl - 0.14)
+                                        lift = 1.0 + 0.055 * (ndotl - 0.14)
                                         cr *= lift
                                         cg *= lift
                                         cb *= lift
 
-                                    # Subtle COLOR_0 AO modulation (R channel)
-                                    if has_ao:
+                                    # Skin warm coral SSS terminator + rosy cheek/nose blush
+                                    if is_skin:
+                                        sss = toon * (1.0 - toon) * 4.0
+                                        cr += 0.055 * sss
+                                        cg -= 0.012 * sss
+                                        cb -= 0.018 * sss
+                                        if is_head_skin and has_g:
+                                            gv = w0 * g0 + w1 * g1 + w2 * g2
+                                            if gv > 0.52:
+                                                bm = min(1.0, (gv - 0.52) * 2.1)
+                                                cr += 0.095 * bm
+                                                cg -= 0.025 * bm
+                                                cb -= 0.020 * bm
+
+                                    # Anisotropic Hair Angel-Ring highlight band
+                                    elif is_hair:
+                                        ndoth = max(0.0, nx * hx + ny * hy + nz * hz)
+                                        ring = smoothstep(0.68, 0.90, ndoth) * smoothstep(0.18, 0.58, ny)
+                                        if ring > 0.01:
+                                            cr += 0.16 * ring
+                                            cg += 0.16 * ring
+                                            cb += 0.19 * ring
+
+                                    # Metallic Gold MatCap specular
+                                    elif is_metal:
+                                        ndoth = max(0.0, nx * hx + ny * hy + nz * hz)
+                                        spec = (ndoth ** 18) * 0.55
+                                        cr += spec
+                                        cg += spec * 0.94
+                                        cb += spec * 0.72
+
+                                    # Luminous Vision Gem center lift
+                                    elif is_gem:
+                                        fres = max(0.0, nz)
+                                        cr = cr * 1.15 + 0.12 * fres
+                                        cg = cg * 1.15 + 0.12 * fres
+                                        cb = cb * 1.15 + 0.14 * fres
+
+                                    # COLOR_0 AO modulation (R channel)
+                                    if has_r:
                                         ao = w0 * ao0 + w1 * ao1 + w2 * ao2
-                                        ao_mod = 0.72 + 0.28 * ao
+                                        ao_mod = 0.70 + 0.30 * ao
                                         cr *= ao_mod
                                         cg *= ao_mod
                                         cb *= ao_mod
 
-                                    sheet[si] = 0 if cr <= 0.0 else (255 if cr >= 1.0 else lut[int(cr * lut_max + 0.5)])
-                                    sheet[si + 1] = 0 if cg <= 0.0 else (255 if cg >= 1.0 else lut[int(cg * lut_max + 0.5)])
-                                    sheet[si + 2] = 0 if cb <= 0.0 else (255 if cb >= 1.0 else lut[int(cb * lut_max + 0.5)])
+                                    hi_buf[si] = 0 if cr <= 0.0 else (255 if cr >= 1.0 else lut[int(cr * lut_max + 0.5)])
+                                    hi_buf[si + 1] = 0 if cg <= 0.0 else (255 if cg >= 1.0 else lut[int(cg * lut_max + 0.5)])
+                                    hi_buf[si + 2] = 0 if cb <= 0.0 else (255 if cb >= 1.0 else lut[int(cb * lut_max + 0.5)])
                     w0 += dw0_dx
                     w1 += dw1_dx
 
-    # Clean 1px anime silhouette outline around foreground mask
-    for py in range(1, size - 1):
-        row = py * size
-        srow = ((oy + py) * sheet_w + ox) * 3
-        for px in range(1, size - 1):
-            if mask[row + px] == 0:
-                if mask[row + px - 1] or mask[row + px + 1] or mask[row - size + px] or mask[row + size + px]:
-                    si = srow + px * 3
-                    sheet[si] = 48
-                    sheet[si + 1] = 44
-                    sheet[si + 2] = 56
+    # Crisp anti-aliased silhouette + internal depth-edge ink outlines at hi-res before 2x2 downsample
+    z_thresh = 0.045 * (hi / max(hi_scale, 1.0)) * 0.55
+    if z_thresh < 0.042:
+        z_thresh = 0.042
+    edge_buf = bytearray(hi * hi)
+    for py in range(1, hi - 1):
+        row = py * hi
+        for px in range(1, hi - 1):
+            idx_p = row + px
+            if mask[idx_p] == 0:
+                if mask[idx_p - 1] or mask[idx_p + 1] or mask[idx_p - hi] or mask[idx_p + hi]:
+                    edge_buf[idx_p] = 1
+            elif ow_buf[idx_p] > 40:
+                zc = zbuf[idx_p]
+                if (zbuf[idx_p - 1] - zc > z_thresh and ow_buf[idx_p - 1] > 40) or \
+                   (zbuf[idx_p + 1] - zc > z_thresh and ow_buf[idx_p + 1] > 40) or \
+                   (zbuf[idx_p - hi] - zc > z_thresh and ow_buf[idx_p - hi] > 40) or \
+                   (zbuf[idx_p + hi] - zc > z_thresh and ow_buf[idx_p + hi] > 40):
+                    edge_buf[idx_p] = 2
+
+    for py in range(1, hi - 1):
+        row = py * hi
+        srow = row * 3
+        for px in range(1, hi - 1):
+            idx_p = row + px
+            ev = edge_buf[idx_p]
+            if ev == 1:
+                si = srow + px * 3
+                hi_buf[si] = 44
+                hi_buf[si + 1] = 40
+                hi_buf[si + 2] = 52
+            elif ev == 2:
+                si = srow + px * 3
+                # Blend material-tinted dark ink subtly over surface
+                hi_buf[si] = (hi_buf[si] * 1 + ink_r_buf[idx_p] * 2) // 3
+                hi_buf[si + 1] = (hi_buf[si + 1] * 1 + ink_g_buf[idx_p] * 2) // 3
+                hi_buf[si + 2] = (hi_buf[si + 2] * 1 + ink_b_buf[idx_p] * 2) // 3
+
+    # 2x2 box-filter downsample into final sheet tile
+    if ssaa == 2:
+        for py in range(size):
+            r0 = (py * 2) * hi * 3
+            r1 = r0 + hi * 3
+            drow = ((oy + py) * sheet_w + ox) * 3
+            for px in range(size):
+                p0 = px * 6
+                p1 = p0 + 3
+                di = drow + px * 3
+                sheet[di]     = (hi_buf[r0 + p0]     + hi_buf[r0 + p1]     + hi_buf[r1 + p0]     + hi_buf[r1 + p1]) >> 2
+                sheet[di + 1] = (hi_buf[r0 + p0 + 1] + hi_buf[r0 + p1 + 1] + hi_buf[r1 + p0 + 1] + hi_buf[r1 + p1 + 1]) >> 2
+                sheet[di + 2] = (hi_buf[r0 + p0 + 2] + hi_buf[r0 + p1 + 2] + hi_buf[r1 + p0 + 2] + hi_buf[r1 + p1 + 2]) >> 2
+    else:
+        for py in range(size):
+            srow = py * hi * 3
+            drow = ((oy + py) * sheet_w + ox) * 3
+            sheet[drow : drow + size * 3] = hi_buf[srow : srow + size * 3]
 
 
 def render_turnaround(
@@ -378,9 +537,9 @@ def render_turnaround(
 def _face_camera(prims, cel_bounds, size: int) -> tuple[float, float]:
     y_focus = 1.545
     scale = size / 0.34
-    head_prim = next((p for p in prims if p[0] == "Mat_Head_AnimeFace" and p[8] and p[9]), None)
+    head_prim = next((p for p in prims if p[0] == "Mat_Head_AnimeFace" and p[12] and p[13]), None)
     if head_prim:
-        mn, mx = head_prim[8], head_prim[9]
+        mn, mx = head_prim[12], head_prim[13]
         hh = mx[1] - mn[1]
         y_focus = 0.5 * (mn[1] + mx[1]) - hh * 0.04
         scale = size / max(0.30, hh * 1.45)

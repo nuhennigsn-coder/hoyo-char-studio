@@ -8,14 +8,14 @@
 6. **Autenticidad Visual NPR "Engine-Ready"**: normales esferizadas + `SDF` facial 16-bit + `COLOR_0` NPR + `MToon 1.0` + `VRMC_springBone` + `VRMC_vrm.expressions` (5 presets) + SPIR-V 1.3 `celestia_eval.comp`.
 7. **Desacoplamiento Modular 2D/3D**: pases ortogonales alineados al píxel (`--export-layer=all|bald_body|hair_only|outfit_only`, `--bald-pass`, `--hair-only-pass`, `celestiaBounds`) vía `render_turnaround.py` y MCP `celestia_render_turnaround`.
 
-## Métricas Verificadas en CelestiaDSL v1.4 (`tests/run_v14_goals_qa.py` — 7/7 PASS)
+## Métricas Verificadas en CelestiaDSL v1.5 (`tests/run_v14_goals_qa.py` — 7/7 PASS)
 
-| Goal | Verificación Cuantitativa | Resultado Exacto Medido (v1.4) | Estado |
+| Goal | Verificación Cuantitativa | Resultado Exacto Medido (v1.5) | Estado |
 | --- | --- | --- | --- |
 | **1. Compresión Semántica** | Líneas `.cel` `< 160` → `35k–55k` tris | `emerald=73L`, `cryo=75L`, `aaa_v12=94L`, `electro_ronin=88L`, `astral_hydro_v14=100L` | **PASS** |
-| **2. Inmunidad Estructural** | `celc --strict-qa` + `cel-audit` (15 compuertas) en 6 targets | **15/15** en los 6: `49,034` / `47,514` / `44,083` / `47,542` / `53,019` / `48,903` tris (`--base-mesh`) | **PASS** |
-| **3. Determinismo `BLAKE3`** | Round-trip `.cel` → `--emit-json` → `.vrm` (`0` bytes diff) | `ir_blake3=a335698d428ad2fc13a4978e40c3d3aa4c9b3946231fd244c1781372660cbf32`, `out_blake3=be467f1fee5333f5f56ad10a9d595a5ef2cb1958eef5ca97345754b63fae346e`, `bytes_eq=True` | **PASS** |
-| **4. Velocidad Sub-Fotograma** | Mínimo de 3 corridas `--bench` (`astral_hydro_sovereign_v14.cel`) | `avx2+fma=20.54 ms`, `scalar=22.38 ms`, `vulkan_fallback=21.33 ms` (`avx2+fma`) | **PASS** |
+| **2. Inmunidad Estructural** | `celc --strict-qa` + `cel-audit` (15 compuertas) en 6 targets | **15/15** en los 6: `42,586` / `43,410` / `41,159` / `43,326` / `45,039` / `47,691` tris (`--base-mesh`) | **PASS** |
+| **3. Determinismo `BLAKE3`** | Round-trip `.cel` → `--emit-json` → `.vrm` (`0` bytes diff) | `ir_blake3=382455026e69ea0cb08290e636743a9ab63c5a9af55bd295631e9ecdea350c36`, `out_blake3=5e5dfd3cbef9214fa6047d3a43f759e11169342cb219ed82991ba8a0382787be`, `bytes_eq=True` (`3,961,348 B`) | **PASS** |
+| **4. Velocidad Sub-Fotograma** | Mínimo de 3 corridas `--bench` (`astral_hydro_sovereign_v14.cel`) | `avx2+fma=21.73 ms`, `scalar=22.20 ms`, `vulkan_fallback=21.02 ms` (`avx2+fma`) | **PASS** |
 | **5. Universalidad IA** | `0`-diff de esquemas + `AI-Repair` de 1 línea | `gbnf_0diff=True`, `schema_0diff=True`, `err_lines=1` (`[CEL-ERR ...]`) | **PASS** |
 | **6. NPR Engine-Ready** | Emisión SPIR-V 1.3 + mapa SDF facial 16-bit lineal | `spv_magic=0x07230203` (`164 B`), `P5 512x512 65535` OK | **PASS** |
 | **7. Capas Modulares 2D/3D** | `--export-layer=bald_body` y `hair_only` vs `all` | `bounds_eq=True`, `max_drift=0.000000 m`, `bald_prims=12`, `hair_prims=2` | **PASS** |

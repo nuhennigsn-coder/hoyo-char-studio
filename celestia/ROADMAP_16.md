@@ -27,3 +27,10 @@
 - **Pipeline `--base-mesh <mesh.obj>`**: perfil radial cilíndrico `ObjBodyProfile` para ajuste conforme sin clipping, occlusion culling sobre torso OBJ y ensamblaje completo de rostro/cabello/mangas/medias/botas.
 - **Perfilado de Rendimiento (`--bench`)**: temporización por fase en milisegundos con `clock_gettime(CLOCK_MONOTONIC)` (`[CEL-BENCH]`, backends `--backend=auto|avx2|scalar|vulkan`).
 - **Exportación Modular (`--export-layer=all|bald_body|hair_only|outfit_only`)**: `0.000000 m` de deriva en vértices y `celestiaBounds` idénticos.
+
+## Overhaul Visual y Anatómico v1.5 (Estilo HoYoverse + Render 2×2 SSAA)
+- **Anatomía y Silueta**: repisa clavicular/hombro sin cuernos en Pose T, transición cadera→muslo continua (sin escalón horizontal) y proyección glútea proporcional manteniendo la LUT `az_*` de 65 entradas (`avx2+fma=21.73 ms`).
+- **Rostro y Ojos Joya**: mandíbula en V estilizada, orejas anime, normales SDF frontales, iris cóncavo de 3 anillos con gradiente joya (`COLOR_0.R/A`), rubor en mejillas/nariz (`COLOR_0.G`), pestañas con ala y morph `HAPPY` sin sangrado oscuro de la cavidad bucal.
+- **Sastrería y Cabello**: escotes semánticos (`sweetheart`, `high_mandarin`, `off_shoulder`, `v_plunge`, `halter`), bodysuit completo en V con ribete dorado inferior (`Layer%u_HemGoldTrim`) cuando no hay falda/shorts, falda plisada en línea A anclada a cintura `t=0.35` con envolvente anti-clipping glútea, faldones `split_swallowtail` con envolvente consciente de falda, broche Vision octagonal ajustado y mangas `detached_puff_cuff` estilizadas.
+- **Renderizador `render_turnaround.py` 2×2 SSAA**: fondo degradado de estudio (`#ECEFF6 -> #D8DDEA`), SSS coral en terminador de piel, *Angel-Ring* anisotrópico de cabello, especular MatCap dorado, gema Vision emisiva y umbral de contorno interno calibrado (`z_thresh >= 0.042`).
+- **Suite v1.5 verificada**: **50/50** ASan+UBSan, Level 2 PASS, Level 3 PASS y **7/7 Goals QA** con **15/15** compuertas en los 6 objetivos (`45,039` tris en `astral_hydro_sovereign_v14.cel`).
