@@ -14,8 +14,8 @@
 | --- | --- | --- | --- |
 | **1. Compresión Semántica** | Líneas `.cel` `< 160` → `35k–55k` tris | `emerald=73L`, `cryo=75L`, `aaa_v12=94L`, `electro_ronin=88L`, `astral_hydro_v14=100L` | **PASS** |
 | **2. Inmunidad Estructural** | `celc --strict-qa` + `cel-audit` (15 compuertas) en 6 targets | **15/15** en los 6: `43,900` / `43,788` / `42,473` / `43,704` / `46,513` / `49,005` tris (`--base-mesh`) | **PASS** |
-| **3. Determinismo `BLAKE3`** | Round-trip `.cel` → `--emit-json` → `.vrm` (`0` bytes diff) | `ir_blake3=382455026e69ea0c...`, `out_blake3=f3e58eca49264689...`, `bytes_eq=True` (`3.2 MB` incl. PNG 512×512) | **PASS** |
-| **4. Velocidad Sub-Fotograma** | Mínimo de 3 corridas `--bench` (`astral_hydro_sovereign_v14.cel`) | `avx2+fma=22.91 ms`, `scalar=23.76 ms`, `vulkan_fallback=23.47 ms` (`export=13.04 ms`, `-31.4%` vs v1.6 `19.02 ms`; `base=1.56 ms`) | **PASS** |
+| **3. Determinismo `BLAKE3`** | Round-trip `.cel` → `--emit-json` → `.vrm` (`0` bytes diff) | `ir_blake3=382455026e69ea0c...`, `out_blake3=6595175c73e14ff7...`, `bytes_eq=True` (`3.2 MB` incl. PNG 512×512) | **PASS** |
+| **4. Velocidad Sub-Fotograma** | Mínimo de 3 corridas `--bench` (`astral_hydro_sovereign_v14.cel`) | `avx2+fma=23.49 ms`, `scalar=23.88 ms`, `vulkan_fallback=25.88 ms` (`export=14.73 ms`) | **PASS** |
 | **5. Universalidad IA** | `0`-diff de esquemas + `AI-Repair` de 1 línea | `gbnf_0diff=True`, `schema_0diff=True`, `err_lines=1` (`[CEL-ERR ...]`) | **PASS** |
 | **6. NPR Engine-Ready** | Emisión SPIR-V 1.3 + mapa SDF facial 16-bit lineal + atlas PNG 512×512 | `spv_magic=0x07230203` (`164 B`), `P5 512x512 65535` OK, `CelestiaAtlas` sedoso embebido | **PASS** |
 | **7. Capas Modulares 2D/3D** | `--export-layer=bald_body` y `hair_only` vs `all` | `bounds_eq=True`, `max_drift=0.000000 m`, `bald_prims=12`, `hair_prims=2` | **PASS** |

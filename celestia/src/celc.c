@@ -3061,10 +3061,11 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
 // 6. STRANDFIELD HAIR KERNEL + GEODESIC GARMENTS + SWALLOWTAILS
 // ----------------------------------------------------------------------------
 
-static void emit_anime_diamond_strand(
+static void emit_anime_hair_strand(
     CelMeshSoA* mesh, CelSubMesh* sub,
     const Vec3* pts, const Vec3* outward_hints, uint32_t steps,
-    float width_base, float thick_base, float root_pinch, float tip_power
+    float width_base, float thick_base, float root_pinch, float tip_power,
+    Vec3 head_center, float cranial_blend
 ) {
     static const float prof_x[6] = {  0.00f,  0.58f,  1.00f,  0.00f, -1.00f, -0.58f };
     static const float prof_z[6] = {  1.00f,  0.42f,  0.00f, -0.55f,  0.00f,  0.42f };
@@ -3102,6 +3103,10 @@ static void emit_anime_diamond_strand(
         for (int k = 0; k < 6; k++) {
             Vec3 vp = v3_add(pts[i], v3_add(v3_scale(B, prof_x[k] * w), v3_scale(N, prof_z[k] * h)));
             Vec3 vn = v3_norm(v3_add(v3_scale(B, prof_x[k] * 0.85f), v3_scale(N, prof_z[k] * 1.15f)));
+            if (cranial_blend > 0.0f) {
+                Vec3 cn = v3_norm(v3_sub(vp, head_center));
+                vn = v3_norm(v3_add(v3_scale(vn, 1.0f - cranial_blend), v3_scale(cn, cranial_blend)));
+            }
             push_vert(mesh, sub, vp, vn, (float)k / 6.0f, s);
         }
     }
@@ -3112,6 +3117,14 @@ static void emit_anime_diamond_strand(
             push_quad(mesh, sub, r0 + k, r0 + kn, r1 + kn, r1 + k);
         }
     }
+}
+
+static void emit_anime_diamond_strand(
+    CelMeshSoA* mesh, CelSubMesh* sub,
+    const Vec3* pts, const Vec3* outward_hints, uint32_t steps,
+    float width_base, float thick_base, float root_pinch, float tip_power
+) {
+    emit_anime_hair_strand(mesh, sub, pts, outward_hints, steps, width_base, thick_base, root_pinch, tip_power, v3(0,0,0), 0.0f);
 }
 
 static uint32_t blend_rgb_srgb(uint32_t a, uint32_t b, float t) {
@@ -3226,7 +3239,9 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         obj_eh    = (ir->eyes_sharp ? 0.068f : 0.082f) * hh;
     }
 
-    // --- 2. Crown-Origin Sweeping Layered Bangs + 2 Temple-Bridge Strands ---
+    Vec3 h_center = use_prof ? prof->head_center : v3(0.0f, H * 0.928f, H * 0.005f);
+
+    // --- 2. Smooth C^2 Crown-Origin Layered Ribbon Bangs + 2 Temple-Bridge Strands ---
     if (ir->has_fringe) {
         uint32_t count = (ir->fringe_strands < 3) ? 3 : ((ir->fringe_strands > 9) ? 9 : ir->fringe_strands);
         Vec3 pts[12], hints[12];
@@ -3237,59 +3252,55 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             float is_sec = (float)(s_idx & 1u);
             float asym = 0.006f * sinf((float)s_idx * 1.9f + 0.5f);
             float arch_len = 0.96f - 0.09f * (1.0f - fabsf(f - part_f));
-            float u_root = 0.5f + f * 0.118f;
-            float v_root = 0.90f - 0.02f * fabsf(f);
+            float u_root = 0.5f + f * 0.115f;
+            float v_root = 0.93f - 0.02f * fabsf(f);
             float y_end = use_prof ? (obj_eye_y + obj_eh * 1.12f - H * (0.010f * fabsf(f) + asym))
                                    : (H * ir->fringe_end_y_norm - H * (0.012f * fabsf(f) + asym));
-            Vec3 base_ref, base_rn;
-            eval_active_head(prof, H, u_root, 0.77f, cap_thick * 1.05f + 0.0020f * H * is_sec, &base_ref, &base_rn);
+            Vec3 tip_ref, tip_rn;
+            eval_active_head(prof, H, u_root + side_part * 0.020f, 0.57f, cap_thick * 0.92f, &tip_ref, &tip_rn);
+            float extra_drop = fmaxf(0.0f, tip_ref.y - y_end);
             for (uint32_t i = 0; i < 12; i++) {
                 float t = (float)i / 11.0f;
-                float drop = smoothstepf(0.22f, 1.0f, t);
-                float v_s = v_root - (v_root - 0.58f) * t;
-                float u_s = u_root + side_part * 0.018f * t * t;
-                float shell_s = cap_thick * (0.62f + 0.52f * smoothstepf(0.0f, 0.42f, t)) + 0.0022f * H * is_sec * drop;
-                Vec3 surf_p, surf_n;
-                eval_active_head(prof, H, u_s, v_s, shell_s, &surf_p, &surf_n);
-                float sweep = side_part * H * (0.0055f + 0.005f * fabsf(f - part_f)) * drop * drop;
-                Vec3 drape_p = v3(base_ref.x * (1.0f + 0.12f * drop) + sweep,
-                                  base_ref.y - (base_ref.y - y_end) * drop * arch_len,
-                                  base_ref.z + H * 0.018f * sinf(drop * (float)M_PI * 0.78f) + H * (0.006f + 0.0022f * is_sec) * drop);
-                Vec3 p = v3(surf_p.x * (1.0f - drop) + drape_p.x * drop,
-                            surf_p.y * (1.0f - drop) + drape_p.y * drop,
-                            surf_p.z * (1.0f - drop) + drape_p.z * drop);
+                float v_s = v_root - (v_root - 0.57f) * t;
+                float u_s = u_root + side_part * 0.020f * t * t;
+                float shell_s = cap_thick * (0.86f + 0.18f * sinf(t * (float)M_PI * 0.82f)) + 0.0014f * H * is_sec * t;
+                Vec3 p, sn;
+                eval_active_head(prof, H, u_s, v_s, shell_s, &p, &sn);
+                float sweep = side_part * H * (0.0040f + 0.0040f * fabsf(f - part_f)) * (t * t);
+                p.x += sweep;
+                p.y -= extra_drop * (t * t) * arch_len;
+                p.z += H * (0.0055f + 0.0018f * is_sec) * (t * t);
                 Vec3 grad; float d = sdf_upper_body_proxy(prof, H, p, &grad);
                 if (i > 2 && d < H * 0.005f) p = v3_add(p, v3_scale(grad, H * 0.005f - d));
-                pts[i] = p; hints[i] = v3_norm(v3(f * 0.35f, 0.24f * (1.0f - drop) + 0.14f, 1.0f));
+                pts[i] = p;
+                hints[i] = v3_norm(v3(sn.x * 0.6f + f * 0.25f, sn.y * 0.5f + 0.10f, fmaxf(0.45f, sn.z)));
             }
-            float bw = is_sec > 0.5f ? (H * 0.0138f) : (H * 0.0182f);
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, bw, H * 0.0046f, 0.12f, 1.05f);
+            float bw = is_sec > 0.5f ? (H * 0.0155f) : (H * 0.0205f);
+            emit_anime_hair_strand(mesh, hair_sub, pts, hints, 12, bw, H * 0.0030f, 0.18f, 1.02f, h_center, 0.72f);
         }
-        // 2 Crown-Origin Temple-Bridge Clumps seamlessly linking bangs to side-locks
+        // 2 Smooth Temple-Bridge Clumps seamlessly linking bangs to side-locks
         for (int side = -1; side <= 1; side += 2) {
             float u_root = 0.5f + (float)side * 0.140f;
-            float v_root = 0.85f;
+            float v_root = 0.88f;
             float y_end = H * 0.875f;
-            Vec3 base_ref, base_rn;
-            eval_active_head(prof, H, u_root, 0.72f, cap_thick * 0.96f, &base_ref, &base_rn);
+            Vec3 tip_ref, tip_rn;
+            eval_active_head(prof, H, u_root, 0.56f, cap_thick * 0.90f, &tip_ref, &tip_rn);
+            float extra_drop = fmaxf(0.0f, tip_ref.y - y_end);
             for (uint32_t i = 0; i < 12; i++) {
                 float t = (float)i / 11.0f;
-                float drop = smoothstepf(0.22f, 1.0f, t);
-                float v_s = v_root - (v_root - 0.58f) * t;
-                float shell_s = cap_thick * (0.62f + 0.44f * smoothstepf(0.0f, 0.42f, t));
-                Vec3 surf_p, surf_n;
-                eval_active_head(prof, H, u_root, v_s, shell_s, &surf_p, &surf_n);
-                Vec3 drape_p = v3(base_ref.x + (float)side * H * 0.007f * sinf(drop * 2.1f),
-                                  base_ref.y - (base_ref.y - y_end) * drop,
-                                  base_ref.z + H * 0.016f * sinf(drop * 1.4f));
-                Vec3 p = v3(surf_p.x * (1.0f - drop) + drape_p.x * drop,
-                            surf_p.y * (1.0f - drop) + drape_p.y * drop,
-                            surf_p.z * (1.0f - drop) + drape_p.z * drop);
+                float v_s = v_root - (v_root - 0.56f) * t;
+                float shell_s = cap_thick * (0.86f + 0.16f * sinf(t * (float)M_PI * 0.82f));
+                Vec3 p, sn;
+                eval_active_head(prof, H, u_root, v_s, shell_s, &p, &sn);
+                p.x += (float)side * H * 0.0055f * sinf(t * 2.1f) * t;
+                p.y -= extra_drop * (t * t);
+                p.z += H * 0.0045f * (t * t);
                 Vec3 grad; float d = sdf_upper_body_proxy(prof, H, p, &grad);
                 if (i > 2 && d < H * 0.005f) p = v3_add(p, v3_scale(grad, H * 0.005f - d));
-                pts[i] = p; hints[i] = v3_norm(v3((float)side * 0.72f, 0.14f, 0.68f));
+                pts[i] = p;
+                hints[i] = v3_norm(v3((float)side * 0.72f, 0.14f, 0.68f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.0180f, H * 0.0048f, 0.12f, 0.98f);
+            emit_anime_hair_strand(mesh, hair_sub, pts, hints, 12, H * 0.0190f, H * 0.0034f, 0.18f, 0.98f, h_center, 0.68f);
         }
     }
 
@@ -3321,7 +3332,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 if (i > 2 && d < H * 0.0055f) p = v3_add(p, v3_scale(grad, H * 0.0055f - d));
                 pts[i] = p; hints[i] = v3_norm(v3((float)side * 0.82f, 0.08f, 0.56f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 14, H * 0.0190f, H * 0.0056f, 0.12f, 0.92f);
+            emit_anime_hair_strand(mesh, hair_sub, pts, hints, 14, H * 0.0190f, H * 0.0046f, 0.14f, 0.92f, h_center, 0.58f);
 
             // Secondary shorter outer feather strand (65% length, delicate outward wisp)
             float y_sec = base_ref.y - (base_ref.y - y_target) * 0.65f;
@@ -3342,7 +3353,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 if (i > 2 && d < H * 0.006f) p = v3_add(p, v3_scale(grad, H * 0.006f - d));
                 pts[i] = p; hints[i] = v3_norm(v3((float)side * 0.90f, 0.08f, 0.42f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 14, H * 0.0110f, H * 0.0044f, 0.12f, 0.96f);
+            emit_anime_hair_strand(mesh, hair_sub, pts, hints, 14, H * 0.0115f, H * 0.0038f, 0.14f, 0.96f, h_center, 0.58f);
         }
     }
 
@@ -3461,7 +3472,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                         sh_pts[i] = p;
                         sh_h[i] = v3_norm(v3((float)side * (0.68f - 0.14f * (float)k), 0.06f, -0.72f));
                     }
-                    emit_anime_diamond_strand(mesh, hair_sub, sh_pts, sh_h, 14, H * 0.020f, H * 0.0068f, 0.14f, 0.88f);
+                    emit_anime_hair_strand(mesh, hair_sub, sh_pts, sh_h, 14, H * 0.020f, H * 0.0056f, 0.14f, 0.88f, h_center, 0.40f);
                 }
             }
         }
@@ -4804,6 +4815,25 @@ static void bake_celestia_atlas_rgb8(
                     r = br * (1.0f - bm) + bl_r * bm;
                     g = bg * (1.0f - bm) + bl_g * bm;
                     b = bb * (1.0f - bm) + bl_b * bm;
+                    // Subtle HoYoverse 2D-in-3D anime nose shadow tick + highlight dot
+                    float snu = nu - 0.5f;
+                    if (nv >= 0.360f && nv <= 0.392f && fabsf(snu) < 0.012f) {
+                        float ny_t = (nv - 0.360f) / 0.032f; // 0=bottom tip, 1=bridge
+                        float tick_w = 0.0042f * (1.0f - 0.55f * ny_t);
+                        if (snu >= -tick_w && snu <= 0.0008f) {
+                            float nk = (1.0f - fabsf(snu + 0.4f * tick_w) / fmaxf(tick_w, 1e-4f)) * sinf(ny_t * (float)M_PI);
+                            if (nk > 0.0f) {
+                                float dk = 0.24f * nk;
+                                r = r * (1.0f - dk) + 178.0f * dk;
+                                g = g * (1.0f - dk) + 122.0f * dk;
+                                b = b * (1.0f - dk) + 114.0f * dk;
+                            }
+                        } else if (snu > 0.0015f && snu < 0.0065f && ny_t > 0.25f && ny_t < 0.65f) {
+                            r = fminf(255.0f, r + 9.0f);
+                            g = fminf(255.0f, g + 7.0f);
+                            b = fminf(255.0f, b + 6.0f);
+                        }
+                    }
                 } else if (kind == 4) { // Body warm skin gradient
                     float sh = fmaxf(0.0f, 1.0f - fabsf(nv - 0.80f) / 0.14f) * 0.10f;
                     r = br * (1.0f - sh) + 250.0f * sh;
@@ -5087,21 +5117,22 @@ static bool write_glb_binary(
                 float ex_rel = fminf(fabsf(fabsf(px) - eye_cx) / fmaxf(0.42f * hx, 1e-4f), 1.0f);
                 float ck = fmaxf(0.0f, 1.0f - 0.75f * x_rel * x_rel);
 
-                if (ti == 0) { // blink: tuck eyeball/lower-lash/futae cleanly behind face skin, close upper lash arc
+                if (ti == 0) { // blink: deep tuck behind face skin, curved downward sleeping crescent (◡ ◡)
                     if (is_eye_part) {
                         dy = (py - cy) * -0.96f;
-                        dz = -H * 0.0035f;
+                        dz = -H * 0.0140f;
                     } else if (is_lash) {
                         if (v_uv < 0.35f) {
-                            dy = (py - cy) * -0.50f;
-                            dz = -H * 0.0035f;
+                            dy = (py - cy) * -0.80f;
+                            dz = -H * 0.0140f;
                         } else {
-                            dy = (py - cy) * -0.68f - H * (0.0046f + 0.0016f * (1.0f - ex_rel * ex_rel));
+                            float thick_keep = (v_uv - 0.55f) * H * 0.0034f;
+                            dy = (py - cy) * -1.04f - H * (0.0014f + 0.0020f * (1.0f - ex_rel * ex_rel)) + thick_keep;
                         }
                     } else if (is_brow) {
                         if (v_uv < 0.35f) {
-                            dy = -H * 0.0035f;
-                            dz = -H * 0.0032f;
+                            dy = -H * 0.0040f;
+                            dz = -H * 0.0140f;
                         } else {
                             dy = -H * 0.0018f;
                         }
@@ -5144,7 +5175,7 @@ static bool write_glb_binary(
                         dx = -px * 0.35f;
                         dz = H * 0.00030f;
                     }
-                } else { // happy: joyful closed upward crescent eye-smile + lifted smile
+                } else { // happy: joyful closed upward crescent eye-smile (◠ ◠) + lifted smile
                     if (is_mouth) {
                         dy = H * (0.0065f * x_rel * x_rel - 0.0010f * (1.0f - x_rel));
                         if (v_uv > 0.5f) dy += H * 0.0004f;
@@ -5152,19 +5183,20 @@ static bool write_glb_binary(
                         dy = H * (0.0065f * x_rel * x_rel - 0.0010f * (1.0f - x_rel));
                         dz = -H * 0.0010f;
                     } else if (is_eye_part) {
-                        dy = (py - cy) * -0.94f + H * 0.0014f;
-                        dz = -H * 0.0036f;
+                        dy = (py - cy) * -0.96f;
+                        dz = -H * 0.0140f;
                     } else if (is_lash) {
                         if (v_uv < 0.35f) {
-                            dy = (py - cy) * -0.50f;
-                            dz = -H * 0.0035f;
+                            dy = (py - cy) * -0.80f;
+                            dz = -H * 0.0140f;
                         } else {
-                            dy = (py - cy) * -0.52f + H * (0.0030f * (1.0f - 0.85f * ex_rel * ex_rel) - 0.0014f);
+                            float thick_keep = (v_uv - 0.55f) * H * 0.0036f;
+                            dy = (py - cy) * -0.92f + H * (0.0036f * (1.0f - 0.88f * ex_rel * ex_rel) - 0.0008f) + thick_keep;
                         }
                     } else if (is_brow) {
                         if (v_uv < 0.35f) {
                             dy = H * 0.0010f;
-                            dz = -H * 0.0032f;
+                            dz = -H * 0.0140f;
                         } else {
                             dy = H * 0.0022f * (1.0f - 0.35f * ex_rel);
                         }
