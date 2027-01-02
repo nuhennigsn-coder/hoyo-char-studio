@@ -1,0 +1,88 @@
+character "Electro_Ronin_Male" {
+    archetype: tall_male {
+        height: 1.76m
+        bust_scale: 0.04
+        leg_ratio: 0.54
+    }
+
+    palette {
+        obsidian: #1B1824
+        electro_violet: #6D3FD1
+        royal_plum: #2A1642
+        slate_silk: #2D2A3A
+        gold: #E8C068
+        ivory: #EDE8F2
+        hair_indigo: #2B2444
+        electro_iris: #C77DFF
+    }
+
+    face {
+        profile_canon: ricketts_anime_standard
+        blush_zones: [cheeks, nose_tip] (intensity: 0.12, tint: #E58C8A)
+
+        eyes {
+            shape: sharp_upturned
+            slant: 7deg
+            iris_dome_depth: 1.7mm
+            iris_gradient: (top: #32165A, bottom: #C77DFF)
+            pupil: diamond(scale: 0.38, color: #120B1F)
+            highlights: dual_anime_catchlight(primary_size: 1.4mm, secondary_size: 0.6mm)
+            eyelashes: sculpted_3d(clumps: 4, outer_flare: 2.8mm, color: #1A1424)
+            upper_lid_crease: carved_line(offset: 2.3mm)
+        }
+
+        mouth {
+            cavity: full_3d_oral_box
+            lip_gloss_dot: 0.25
+        }
+    }
+
+    hair {
+        shader: cel_hair(color: palette.hair_indigo, shadow_tint: #151026)
+        base_cap { volume: 0.34 }
+        fringe "ronin_bangs" { strands: 7 length: eyebrow_level curve: inward_soft }
+        side_locks { length: chin_level taper: sharp_point }
+        ahoge { height: 5cm curl: 22deg }
+        back_mass { style: high_ponytail length: mid_back spread: 0.45 }
+    }
+
+    outfit {
+        layer 1 "ronin_under_bodice" {
+            type: wrap_bodice(top: high_mandarin, bottom: natural_waist)
+            material: silk(color: palette.ivory, outline: #3E334B)
+            trim(edges.top): gold_piping(color: palette.gold, width: 6mm)
+        }
+        layer 2 "ronin_shorts" {
+            type: fitted_shorts(length: mid_thigh, cuff_fold: true)
+            material: leather_matte(color: palette.obsidian)
+            trim(edges.hem): gold_piping(color: palette.gold, width: 5mm)
+        }
+        layer 3 "electro_haori_vest" {
+            type: structured_vest(cut: cropped_asymmetric)
+            material: velvet(color: palette.electro_violet)
+            trim(edges.top): gold_piping(color: palette.gold, width: 6mm)
+        }
+        layer 4 "ronin_shoulder_cape" {
+            attach_to: back.scapula_center
+            type: draped_cape(coverage: half_left, length: knee_level)
+            material: silk(color: palette.obsidian, lining_color: palette.royal_plum)
+            ornament_at(waist.back): rigid_metal_brooch(shape: rhombus_vision, gem_color: #C77DFF)
+            physics: bone_chain(segments: 4, stiffness: 0.28)
+        }
+        sleeves {
+            symmetry: mirrored
+            type: detached_puff_cuff(start: mid_bicep, end: wrist, flare_at_wrist: true)
+            material: silk(color: palette.slate_silk)
+        }
+        footwear {
+            symmetry: mirrored
+            type: heeled_boots(height: mid_calf, heel: 4cm)
+            material: leather_matte(color: palette.obsidian)
+        }
+    }
+
+    rigging {
+        standard: humanoid_vrm1
+        facial_blendshapes: anime_arkit_52
+    }
+}

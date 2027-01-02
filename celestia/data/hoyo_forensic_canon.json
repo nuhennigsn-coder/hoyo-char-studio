@@ -1,66 +1,4023 @@
 {
-  "source": "Google Drive ANIME/ (7 official HoYoverse PMX + 06_Ingenieria_Inversa_Ropa)",
+  "schema_version": "1.1",
+  "generated_at_utc": "2027-01-02T01:05:29.113632+00:00",
+  "source": "Google Drive ANIME/ (18 official HoYoverse PMX + 38-model 06_Ingenieria_Inversa_Ropa)",
+  "scale_m_per_pmx_unit": 0.08,
+  "pmx_count": 18,
+  "skipped_non_pmx": {
+    "Tsaritsa": {
+      "zip_bytes": 15706936,
+      "entry_count": 8,
+      "extensions": [
+        ".glb",
+        ".png"
+      ],
+      "reason": "no_pmx_entry_in_archive"
+    }
+  },
+  "parse_errors": {},
   "pmx_forensics": {
     "Acheron": {
       "pmx_version": 2.0,
-      "vertices": 30778,
-      "triangles": 46138,
-      "height_pmx_units": 21.9,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—黄泉",
+      "model_name_universal": "HuangQuan",
+      "vertices": 28266,
+      "used_vertices": 28266,
+      "triangles": 44425,
+      "textures_count": 13,
+      "materials_count": 34,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 70.59,
+      "material_surface_index_match": true,
+      "bones_count": 359,
+      "morphs_count": 82,
+      "vertex_morphs_count": 79,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 21.899,
+      "height_raw_pmx_units": 21.899,
       "height_m_est": 1.752,
-      "wingspan_m_est": 1.224
+      "wingspan_pmx_units": 14.638,
+      "wingspan_m_est": 1.171,
+      "depth_m_est": 0.74,
+      "zip_file": "Acheron.zip",
+      "pmx_entry": "Acheron.pmx",
+      "gender": "F",
+      "inferred_archetype": "tall_female",
+      "re_dataset_name": "Acheron",
+      "re_game": "hsr",
+      "re_era": "HSR 2.x",
+      "re_dataset_archetype": "Tall F"
     },
     "Aglaea": {
       "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—阿格莱雅",
+      "model_name_universal": "星穹铁道—阿格莱雅",
       "vertices": 35559,
+      "used_vertices": 32798,
       "triangles": 54008,
+      "textures_count": 14,
+      "materials_count": 33,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 45.45,
+      "material_surface_index_match": true,
+      "bones_count": 473,
+      "morphs_count": 83,
+      "vertex_morphs_count": 80,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
       "height_pmx_units": 21.429,
+      "height_raw_pmx_units": 21.429,
       "height_m_est": 1.714,
-      "wingspan_m_est": 1.157
+      "wingspan_pmx_units": 14.465,
+      "wingspan_m_est": 1.157,
+      "depth_m_est": 0.519,
+      "zip_file": "Aglaea.zip",
+      "pmx_entry": "Aglaea.pmx",
+      "gender": "F",
+      "inferred_archetype": "tall_female",
+      "re_dataset_name": "Aglaea",
+      "re_game": "hsr",
+      "re_era": "HSR 3.x",
+      "re_dataset_archetype": "Tall F"
     },
     "Anaxa": {
       "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—那刻夏",
+      "model_name_universal": "星穹铁道—那刻夏",
       "vertices": 27807,
+      "used_vertices": 27669,
       "triangles": 42466,
+      "textures_count": 14,
+      "materials_count": 35,
+      "material_no_cull_pct": 2.86,
+      "material_edge_enabled_pct": 54.29,
+      "material_surface_index_match": true,
+      "bones_count": 463,
+      "morphs_count": 83,
+      "vertex_morphs_count": 80,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
       "height_pmx_units": 21.789,
+      "height_raw_pmx_units": 21.789,
       "height_m_est": 1.743,
-      "wingspan_m_est": 1.283
+      "wingspan_pmx_units": 16.043,
+      "wingspan_m_est": 1.283,
+      "depth_m_est": 0.645,
+      "zip_file": "Anaxa.zip",
+      "pmx_entry": "Anaxa.pmx",
+      "gender": "M",
+      "inferred_archetype": "medium_male",
+      "re_dataset_name": "Anaxa",
+      "re_game": "hsr",
+      "re_era": "HSR 3.x",
+      "re_dataset_archetype": "Med M"
+    },
+    "Argenti": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—银枝",
+      "model_name_universal": "New MMD Model",
+      "vertices": 32653,
+      "used_vertices": 32503,
+      "triangles": 41665,
+      "textures_count": 14,
+      "materials_count": 27,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 66.67,
+      "material_surface_index_match": true,
+      "bones_count": 343,
+      "morphs_count": 84,
+      "vertex_morphs_count": 81,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 22.984,
+      "height_raw_pmx_units": 22.984,
+      "height_m_est": 1.839,
+      "wingspan_pmx_units": 17.331,
+      "wingspan_m_est": 1.387,
+      "depth_m_est": 0.721,
+      "zip_file": "Argenti.zip",
+      "pmx_entry": "Argenti.pmx",
+      "gender": "M",
+      "inferred_archetype": "tall_male",
+      "re_dataset_name": "Argenti",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Tall M"
+    },
+    "Arlan": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "阿兰",
+      "model_name_universal": "阿兰",
+      "vertices": 17557,
+      "used_vertices": 17557,
+      "triangles": 21851,
+      "textures_count": 9,
+      "materials_count": 29,
+      "material_no_cull_pct": 96.55,
+      "material_edge_enabled_pct": 72.41,
+      "material_surface_index_match": true,
+      "bones_count": 281,
+      "morphs_count": 66,
+      "vertex_morphs_count": 66,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 19.313,
+      "height_raw_pmx_units": 19.313,
+      "height_m_est": 1.545,
+      "wingspan_pmx_units": 13.835,
+      "wingspan_m_est": 1.107,
+      "depth_m_est": 0.319,
+      "zip_file": "Arlan.zip",
+      "pmx_entry": "Arlan.pmx",
+      "gender": "M",
+      "inferred_archetype": "medium_male",
+      "re_dataset_name": "Arlan",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Short M"
     },
     "Asta": {
       "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 3,
+      "model_name_local": "星穹铁道—艾丝妲",
+      "model_name_universal": "Avatar_Asta_00_Model_MMD",
       "vertices": 26749,
+      "used_vertices": 26745,
       "triangles": 32869,
+      "textures_count": 14,
+      "materials_count": 23,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 56.52,
+      "material_surface_index_match": true,
+      "bones_count": 694,
+      "morphs_count": 64,
+      "vertex_morphs_count": 64,
+      "group_morphs_count": 0,
+      "display_frames_count": 12,
       "height_pmx_units": 20.474,
+      "height_raw_pmx_units": 20.474,
       "height_m_est": 1.638,
-      "wingspan_m_est": 1.076
+      "wingspan_pmx_units": 13.445,
+      "wingspan_m_est": 1.076,
+      "depth_m_est": 0.732,
+      "zip_file": "Asta.zip",
+      "pmx_entry": "Asta.pmx",
+      "gender": "F",
+      "inferred_archetype": "medium_female",
+      "re_dataset_name": "Asta",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Med F"
+    },
+    "Aventurine": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—砂金",
+      "model_name_universal": "New MMD Model",
+      "vertices": 28447,
+      "used_vertices": 28309,
+      "triangles": 39360,
+      "textures_count": 18,
+      "materials_count": 38,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 78.95,
+      "material_surface_index_match": true,
+      "bones_count": 370,
+      "morphs_count": 87,
+      "vertex_morphs_count": 83,
+      "group_morphs_count": 1,
+      "display_frames_count": 13,
+      "height_pmx_units": 21.445,
+      "height_raw_pmx_units": 21.445,
+      "height_m_est": 1.716,
+      "wingspan_pmx_units": 15.859,
+      "wingspan_m_est": 1.269,
+      "depth_m_est": 0.438,
+      "zip_file": "Aventurine.zip",
+      "pmx_entry": "Aventurine.pmx",
+      "gender": "M",
+      "inferred_archetype": "medium_male",
+      "re_dataset_name": "Aventurine",
+      "re_game": "hsr",
+      "re_era": "HSR 2.x",
+      "re_dataset_archetype": "Med M"
+    },
+    "Bailu": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "白露",
+      "model_name_universal": "白露",
+      "vertices": 23687,
+      "used_vertices": 23687,
+      "triangles": 33346,
+      "textures_count": 9,
+      "materials_count": 33,
+      "material_no_cull_pct": 90.91,
+      "material_edge_enabled_pct": 75.76,
+      "material_surface_index_match": true,
+      "bones_count": 548,
+      "morphs_count": 66,
+      "vertex_morphs_count": 66,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 15.16,
+      "height_raw_pmx_units": 15.16,
+      "height_m_est": 1.213,
+      "wingspan_pmx_units": 9.79,
+      "wingspan_m_est": 0.783,
+      "depth_m_est": 0.94,
+      "zip_file": "Bailu.zip",
+      "pmx_entry": "Bailu.pmx",
+      "gender": "F",
+      "inferred_archetype": "short_female",
+      "re_dataset_name": "Bailu",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Short F"
+    },
+    "BlackSwan": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—黑天鹅",
+      "model_name_universal": "New MMD Model",
+      "vertices": 28459,
+      "used_vertices": 25698,
+      "triangles": 38381,
+      "textures_count": 14,
+      "materials_count": 24,
+      "material_no_cull_pct": 8.33,
+      "material_edge_enabled_pct": 58.33,
+      "material_surface_index_match": true,
+      "bones_count": 383,
+      "morphs_count": 81,
+      "vertex_morphs_count": 78,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 21.743,
+      "height_raw_pmx_units": 21.743,
+      "height_m_est": 1.739,
+      "wingspan_pmx_units": 15.153,
+      "wingspan_m_est": 1.212,
+      "depth_m_est": 0.58,
+      "zip_file": "BlackSwan.zip",
+      "pmx_entry": "Black Swan.pmx",
+      "gender": "F",
+      "inferred_archetype": "tall_female",
+      "re_dataset_name": "BlackSwan",
+      "re_game": "hsr",
+      "re_era": "HSR 2.x",
+      "re_dataset_archetype": "Tall F"
+    },
+    "Blade": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "刃",
+      "model_name_universal": "刃",
+      "vertices": 22360,
+      "used_vertices": 22360,
+      "triangles": 27429,
+      "textures_count": 10,
+      "materials_count": 24,
+      "material_no_cull_pct": 87.5,
+      "material_edge_enabled_pct": 66.67,
+      "material_surface_index_match": true,
+      "bones_count": 515,
+      "morphs_count": 63,
+      "vertex_morphs_count": 63,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 23.719,
+      "height_raw_pmx_units": 23.719,
+      "height_m_est": 1.898,
+      "wingspan_pmx_units": 18.392,
+      "wingspan_m_est": 1.471,
+      "depth_m_est": 0.632,
+      "zip_file": "Blade.zip",
+      "pmx_entry": "Blade.pmx",
+      "gender": "M",
+      "inferred_archetype": "tall_male",
+      "re_dataset_name": "Blade",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Tall M"
+    },
+    "Boothill": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—波提欧",
+      "model_name_universal": "Botiou",
+      "vertices": 37026,
+      "used_vertices": 37026,
+      "triangles": 48693,
+      "textures_count": 14,
+      "materials_count": 41,
+      "material_no_cull_pct": 2.44,
+      "material_edge_enabled_pct": 46.34,
+      "material_surface_index_match": true,
+      "bones_count": 354,
+      "morphs_count": 84,
+      "vertex_morphs_count": 81,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 24.106,
+      "height_raw_pmx_units": 24.106,
+      "height_m_est": 1.929,
+      "wingspan_pmx_units": 17.32,
+      "wingspan_m_est": 1.386,
+      "depth_m_est": 0.61,
+      "zip_file": "Boothill.zip",
+      "pmx_entry": "Boothill.pmx",
+      "gender": "M",
+      "inferred_archetype": "tall_male",
+      "re_dataset_name": "Boothill",
+      "re_game": "hsr",
+      "re_era": "HSR 2.x",
+      "re_dataset_archetype": "Tall M"
     },
     "Bronya": {
       "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "布洛妮娅",
+      "model_name_universal": "布洛妮娅",
       "vertices": 30683,
+      "used_vertices": 30683,
       "triangles": 36272,
+      "textures_count": 10,
+      "materials_count": 33,
+      "material_no_cull_pct": 93.94,
+      "material_edge_enabled_pct": 72.73,
+      "material_surface_index_match": true,
+      "bones_count": 395,
+      "morphs_count": 66,
+      "vertex_morphs_count": 66,
+      "group_morphs_count": 0,
+      "display_frames_count": 14,
       "height_pmx_units": 20.638,
+      "height_raw_pmx_units": 20.638,
       "height_m_est": 1.651,
-      "wingspan_m_est": 1.161
+      "wingspan_pmx_units": 14.515,
+      "wingspan_m_est": 1.161,
+      "depth_m_est": 0.6,
+      "zip_file": "Bronya.zip",
+      "pmx_entry": "Bronya.pmx",
+      "gender": "F",
+      "inferred_archetype": "medium_female",
+      "re_dataset_name": "Bronya",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Med F"
+    },
+    "Caelus": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—男主（记忆命途）",
+      "model_name_universal": "星穹铁道—男主（记忆命途）",
+      "vertices": 23147,
+      "used_vertices": 22751,
+      "triangles": 32995,
+      "textures_count": 11,
+      "materials_count": 27,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 37.04,
+      "material_surface_index_match": true,
+      "bones_count": 340,
+      "morphs_count": 83,
+      "vertex_morphs_count": 80,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 21.611,
+      "height_raw_pmx_units": 21.611,
+      "height_m_est": 1.729,
+      "wingspan_pmx_units": 15.735,
+      "wingspan_m_est": 1.259,
+      "depth_m_est": 0.447,
+      "zip_file": "Caelus.zip",
+      "pmx_entry": "Caelus.pmx",
+      "gender": "M",
+      "inferred_archetype": "medium_male",
+      "re_dataset_name": "Caelus (Remembrance)",
+      "re_game": "hsr",
+      "re_era": "HSR 3.x",
+      "re_dataset_archetype": "Med M"
     },
     "Castorice": {
       "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—遐蝶",
+      "model_name_universal": "星穹铁道—遐蝶",
       "vertices": 34870,
+      "used_vertices": 34870,
       "triangles": 52293,
+      "textures_count": 14,
+      "materials_count": 35,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 42.86,
+      "material_surface_index_match": true,
+      "bones_count": 513,
+      "morphs_count": 85,
+      "vertex_morphs_count": 80,
+      "group_morphs_count": 0,
+      "display_frames_count": 14,
       "height_pmx_units": 21.806,
+      "height_raw_pmx_units": 21.806,
       "height_m_est": 1.745,
-      "wingspan_m_est": 1.116
+      "wingspan_pmx_units": 13.944,
+      "wingspan_m_est": 1.116,
+      "depth_m_est": 0.654,
+      "zip_file": "Castorice.zip",
+      "pmx_entry": "Castorice.pmx",
+      "gender": "F",
+      "inferred_archetype": "tall_female",
+      "re_dataset_name": "Castorice",
+      "re_game": "hsr",
+      "re_era": "HSR 3.x",
+      "re_dataset_archetype": "Tall F"
     },
     "Clara": {
       "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "克拉拉",
+      "model_name_universal": "克拉拉",
       "vertices": 19766,
+      "used_vertices": 19766,
       "triangles": 26677,
+      "textures_count": 9,
+      "materials_count": 21,
+      "material_no_cull_pct": 95.24,
+      "material_edge_enabled_pct": 61.9,
+      "material_surface_index_match": true,
+      "bones_count": 603,
+      "morphs_count": 66,
+      "vertex_morphs_count": 66,
+      "group_morphs_count": 0,
+      "display_frames_count": 10,
       "height_pmx_units": 17.322,
+      "height_raw_pmx_units": 17.322,
       "height_m_est": 1.386,
-      "wingspan_m_est": 1.007
+      "wingspan_pmx_units": 12.593,
+      "wingspan_m_est": 1.007,
+      "depth_m_est": 0.427,
+      "zip_file": "Clara.zip",
+      "pmx_entry": "Clara.pmx",
+      "gender": "F",
+      "inferred_archetype": "short_female",
+      "re_dataset_name": "Clara",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Short F"
+    },
+    "DanHeng": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "丹恒",
+      "model_name_universal": "丹恒",
+      "vertices": 23481,
+      "used_vertices": 23481,
+      "triangles": 28311,
+      "textures_count": 9,
+      "materials_count": 23,
+      "material_no_cull_pct": 91.3,
+      "material_edge_enabled_pct": 60.87,
+      "material_surface_index_match": true,
+      "bones_count": 350,
+      "morphs_count": 66,
+      "vertex_morphs_count": 66,
+      "group_morphs_count": 0,
+      "display_frames_count": 12,
+      "height_pmx_units": 21.847,
+      "height_raw_pmx_units": 21.847,
+      "height_m_est": 1.748,
+      "wingspan_pmx_units": 16.743,
+      "wingspan_m_est": 1.339,
+      "depth_m_est": 0.606,
+      "zip_file": "DanHeng.zip",
+      "pmx_entry": "Dan Heng.pmx",
+      "gender": "M",
+      "inferred_archetype": "medium_male",
+      "re_dataset_name": "DanHeng",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Med M"
+    },
+    "DanHengIL": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 1,
+      "model_name_local": "星穹铁道—饮月君",
+      "model_name_universal": "New MMD Model",
+      "vertices": 23377,
+      "used_vertices": 23239,
+      "triangles": 33112,
+      "textures_count": 11,
+      "materials_count": 27,
+      "material_no_cull_pct": 0.0,
+      "material_edge_enabled_pct": 66.67,
+      "material_surface_index_match": true,
+      "bones_count": 341,
+      "morphs_count": 82,
+      "vertex_morphs_count": 79,
+      "group_morphs_count": 0,
+      "display_frames_count": 13,
+      "height_pmx_units": 21.984,
+      "height_raw_pmx_units": 21.984,
+      "height_m_est": 1.759,
+      "wingspan_pmx_units": 16.398,
+      "wingspan_m_est": 1.312,
+      "depth_m_est": 0.637,
+      "zip_file": "DanHengIL.zip",
+      "pmx_entry": "Dan Heng.pmx",
+      "gender": "M",
+      "inferred_archetype": "medium_male",
+      "re_dataset_name": "DanHengIL",
+      "re_game": "hsr",
+      "re_era": "HSR 1.x",
+      "re_dataset_archetype": "Med M"
+    },
+    "Ganyu": {
+      "pmx_version": 2.0,
+      "text_encoding": "utf-16-le",
+      "add_uv_count": 0,
+      "model_name_local": "Ganyu",
+      "model_name_universal": "",
+      "vertices": 16589,
+      "used_vertices": 16269,
+      "triangles": 21111,
+      "textures_count": 7,
+      "materials_count": 19,
+      "material_no_cull_pct": 100.0,
+      "material_edge_enabled_pct": 52.63,
+      "material_surface_index_match": true,
+      "bones_count": 275,
+      "morphs_count": 60,
+      "vertex_morphs_count": 60,
+      "group_morphs_count": 0,
+      "display_frames_count": 12,
+      "height_pmx_units": 19.905,
+      "height_raw_pmx_units": 19.905,
+      "height_m_est": 1.592,
+      "wingspan_pmx_units": 13.082,
+      "wingspan_m_est": 1.047,
+      "depth_m_est": 0.451,
+      "zip_file": "Ganyu.zip",
+      "pmx_entry": "甘雨.pmx",
+      "gender": "F",
+      "inferred_archetype": "medium_female",
+      "re_dataset_name": "Ganyu_gy",
+      "re_game": "genshin",
+      "re_era": "Genshin 1.x",
+      "re_dataset_archetype": "Med F"
+    }
+  },
+  "archetype_summary": {
+    "short_female": {
+      "count": 2,
+      "models": [
+        "Bailu",
+        "Clara"
+      ],
+      "height_m": {
+        "n": 2,
+        "min": 1.213,
+        "median": 1.3,
+        "mean": 1.3,
+        "p90": 1.386,
+        "max": 1.386
+      },
+      "wingspan_m": {
+        "n": 2,
+        "min": 0.783,
+        "median": 0.895,
+        "mean": 0.895,
+        "p90": 1.007,
+        "max": 1.007
+      },
+      "vertices": {
+        "n": 2,
+        "min": 19766.0,
+        "median": 21726.5,
+        "mean": 21726.5,
+        "p90": 23687.0,
+        "max": 23687.0
+      },
+      "triangles": {
+        "n": 2,
+        "min": 26677.0,
+        "median": 30011.5,
+        "mean": 30011.5,
+        "p90": 33346.0,
+        "max": 33346.0
+      },
+      "materials": {
+        "n": 2,
+        "min": 21.0,
+        "median": 27.0,
+        "mean": 27.0,
+        "p90": 33.0,
+        "max": 33.0
+      },
+      "bones": {
+        "n": 2,
+        "min": 548.0,
+        "median": 575.5,
+        "mean": 575.5,
+        "p90": 603.0,
+        "max": 603.0
+      },
+      "morphs": {
+        "n": 2,
+        "min": 66.0,
+        "median": 66.0,
+        "mean": 66.0,
+        "p90": 66.0,
+        "max": 66.0
+      }
+    },
+    "medium_female": {
+      "count": 3,
+      "models": [
+        "Asta",
+        "Bronya",
+        "Ganyu"
+      ],
+      "height_m": {
+        "n": 3,
+        "min": 1.592,
+        "median": 1.638,
+        "mean": 1.627,
+        "p90": 1.651,
+        "max": 1.651
+      },
+      "wingspan_m": {
+        "n": 3,
+        "min": 1.047,
+        "median": 1.076,
+        "mean": 1.095,
+        "p90": 1.161,
+        "max": 1.161
+      },
+      "vertices": {
+        "n": 3,
+        "min": 16589.0,
+        "median": 26749.0,
+        "mean": 24673.7,
+        "p90": 30683.0,
+        "max": 30683.0
+      },
+      "triangles": {
+        "n": 3,
+        "min": 21111.0,
+        "median": 32869.0,
+        "mean": 30084.0,
+        "p90": 36272.0,
+        "max": 36272.0
+      },
+      "materials": {
+        "n": 3,
+        "min": 19.0,
+        "median": 23.0,
+        "mean": 25.0,
+        "p90": 33.0,
+        "max": 33.0
+      },
+      "bones": {
+        "n": 3,
+        "min": 275.0,
+        "median": 395.0,
+        "mean": 454.7,
+        "p90": 694.0,
+        "max": 694.0
+      },
+      "morphs": {
+        "n": 3,
+        "min": 60.0,
+        "median": 64.0,
+        "mean": 63.3,
+        "p90": 66.0,
+        "max": 66.0
+      }
+    },
+    "tall_female": {
+      "count": 4,
+      "models": [
+        "Acheron",
+        "Aglaea",
+        "BlackSwan",
+        "Castorice"
+      ],
+      "height_m": {
+        "n": 4,
+        "min": 1.714,
+        "median": 1.742,
+        "mean": 1.738,
+        "p90": 1.752,
+        "max": 1.752
+      },
+      "wingspan_m": {
+        "n": 4,
+        "min": 1.116,
+        "median": 1.164,
+        "mean": 1.164,
+        "p90": 1.212,
+        "max": 1.212
+      },
+      "vertices": {
+        "n": 4,
+        "min": 28266.0,
+        "median": 31664.5,
+        "mean": 31788.5,
+        "p90": 35559.0,
+        "max": 35559.0
+      },
+      "triangles": {
+        "n": 4,
+        "min": 38381.0,
+        "median": 48359.0,
+        "mean": 47276.8,
+        "p90": 54008.0,
+        "max": 54008.0
+      },
+      "materials": {
+        "n": 4,
+        "min": 24.0,
+        "median": 33.5,
+        "mean": 31.5,
+        "p90": 35.0,
+        "max": 35.0
+      },
+      "bones": {
+        "n": 4,
+        "min": 359.0,
+        "median": 428.0,
+        "mean": 432.0,
+        "p90": 513.0,
+        "max": 513.0
+      },
+      "morphs": {
+        "n": 4,
+        "min": 81.0,
+        "median": 82.5,
+        "mean": 82.8,
+        "p90": 85.0,
+        "max": 85.0
+      }
+    },
+    "medium_male": {
+      "count": 6,
+      "models": [
+        "Anaxa",
+        "Arlan",
+        "Aventurine",
+        "Caelus",
+        "DanHeng",
+        "DanHengIL"
+      ],
+      "height_m": {
+        "n": 6,
+        "min": 1.545,
+        "median": 1.736,
+        "mean": 1.707,
+        "p90": 1.748,
+        "max": 1.759
+      },
+      "wingspan_m": {
+        "n": 6,
+        "min": 1.107,
+        "median": 1.276,
+        "mean": 1.262,
+        "p90": 1.312,
+        "max": 1.339
+      },
+      "vertices": {
+        "n": 6,
+        "min": 17557.0,
+        "median": 23429.0,
+        "mean": 23969.3,
+        "p90": 27807.0,
+        "max": 28447.0
+      },
+      "triangles": {
+        "n": 6,
+        "min": 21851.0,
+        "median": 33053.5,
+        "mean": 33015.8,
+        "p90": 39360.0,
+        "max": 42466.0
+      },
+      "materials": {
+        "n": 6,
+        "min": 23.0,
+        "median": 28.0,
+        "mean": 29.8,
+        "p90": 35.0,
+        "max": 38.0
+      },
+      "bones": {
+        "n": 6,
+        "min": 281.0,
+        "median": 345.5,
+        "mean": 357.5,
+        "p90": 370.0,
+        "max": 463.0
+      },
+      "morphs": {
+        "n": 6,
+        "min": 66.0,
+        "median": 82.5,
+        "mean": 77.8,
+        "p90": 83.0,
+        "max": 87.0
+      }
+    },
+    "tall_male": {
+      "count": 3,
+      "models": [
+        "Argenti",
+        "Blade",
+        "Boothill"
+      ],
+      "height_m": {
+        "n": 3,
+        "min": 1.839,
+        "median": 1.898,
+        "mean": 1.889,
+        "p90": 1.929,
+        "max": 1.929
+      },
+      "wingspan_m": {
+        "n": 3,
+        "min": 1.386,
+        "median": 1.387,
+        "mean": 1.415,
+        "p90": 1.471,
+        "max": 1.471
+      },
+      "vertices": {
+        "n": 3,
+        "min": 22360.0,
+        "median": 32653.0,
+        "mean": 30679.7,
+        "p90": 37026.0,
+        "max": 37026.0
+      },
+      "triangles": {
+        "n": 3,
+        "min": 27429.0,
+        "median": 41665.0,
+        "mean": 39262.3,
+        "p90": 48693.0,
+        "max": 48693.0
+      },
+      "materials": {
+        "n": 3,
+        "min": 24.0,
+        "median": 27.0,
+        "mean": 30.7,
+        "p90": 41.0,
+        "max": 41.0
+      },
+      "bones": {
+        "n": 3,
+        "min": 343.0,
+        "median": 354.0,
+        "mean": 404.0,
+        "p90": 515.0,
+        "max": 515.0
+      },
+      "morphs": {
+        "n": 3,
+        "min": 63.0,
+        "median": 84.0,
+        "mean": 77.0,
+        "p90": 84.0,
+        "max": 84.0
+      }
     }
   },
   "re_dataset_keys": [
     "metadata",
     "cohort_summaries",
     "models"
-  ]
+  ],
+  "re_cohort_summary": {
+    "metadata": {
+      "generated_at_utc": "2026-12-27T18:53:20.650517+00:00",
+      "manifest_total_models": 39,
+      "pmx_analyzed": 38,
+      "skipped_non_pmx": [
+        "Tsaritsa"
+      ],
+      "scale_m_per_mmd_unit": 0.08,
+      "checksum_total_tris": 1262152,
+      "canonical_notes": {
+        "height": "height_visible_m = Front 1 dimensions_m.height_total_m (used verts; excludes Barbara/Keqing 320 orphan verts).",
+        "islands": "F1 = pure cloth edge-connected (0.01 mm); F4 = cloth+HW+VFX vertex-connected (0.05 mm).",
+        "genshin_era": "All 20 Genshin PMX are 1.x (1.0-1.5).",
+        "genshin_leg_mats": "Combined 腿 mats (9,600 tris on 服.png/衣服.png) remain in cloth_outer.",
+        "missing_refs": "Asta has 2 missing cloth PNG refs; Caelus uses 1024x1024 albedos."
+      }
+    },
+    "role_triangle_budgets": {
+      "cloth_lining": {
+        "corpus_total_tris": 62487,
+        "corpus_share_pct": 4.95,
+        "per_model_tris": {
+          "n": 38,
+          "min": 0.0,
+          "median": 0.0,
+          "mean": 1644.4,
+          "p90": 4969.0,
+          "max": 8483.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 0.0,
+          "median": 0.0,
+          "mean": 3.78,
+          "p90": 11.68,
+          "max": 19.1
+        }
+      },
+      "cloth_outer": {
+        "corpus_total_tris": 558635,
+        "corpus_share_pct": 44.26,
+        "per_model_tris": {
+          "n": 38,
+          "min": 4614.0,
+          "median": 11956.5,
+          "mean": 14700.9,
+          "p90": 19230.0,
+          "max": 68755.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 15.13,
+          "median": 45.71,
+          "mean": 44.97,
+          "p90": 65.21,
+          "max": 81.43
+        }
+      },
+      "cloth_overlay": {
+        "corpus_total_tris": 22705,
+        "corpus_share_pct": 1.8,
+        "per_model_tris": {
+          "n": 38,
+          "min": 0.0,
+          "median": 0.0,
+          "mean": 597.5,
+          "p90": 1811.0,
+          "max": 8468.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 0.0,
+          "median": 0.0,
+          "mean": 1.26,
+          "p90": 4.72,
+          "max": 15.68
+        }
+      },
+      "face_eye": {
+        "corpus_total_tris": 196655,
+        "corpus_share_pct": 15.58,
+        "per_model_tris": {
+          "n": 38,
+          "min": 2800.0,
+          "median": 3642.0,
+          "mean": 5175.1,
+          "p90": 8860.0,
+          "max": 13460.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 6.34,
+          "median": 16.07,
+          "mean": 16.17,
+          "p90": 21.03,
+          "max": 26.85
+        }
+      },
+      "hair": {
+        "corpus_total_tris": 172100,
+        "corpus_share_pct": 13.64,
+        "per_model_tris": {
+          "n": 38,
+          "min": 1322.0,
+          "median": 3774.5,
+          "mean": 4528.9,
+          "p90": 7010.0,
+          "max": 20083.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 3.58,
+          "median": 14.17,
+          "mean": 13.92,
+          "p90": 18.79,
+          "max": 24.94
+        }
+      },
+      "metal_hardware": {
+        "corpus_total_tris": 111184,
+        "corpus_share_pct": 8.81,
+        "per_model_tris": {
+          "n": 38,
+          "min": 0.0,
+          "median": 1313.0,
+          "mean": 2925.9,
+          "p90": 6399.0,
+          "max": 15308.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 0.0,
+          "median": 5.43,
+          "mean": 8.31,
+          "p90": 23.03,
+          "max": 36.74
+        }
+      },
+      "skin": {
+        "corpus_total_tris": 129881,
+        "corpus_share_pct": 10.29,
+        "per_model_tris": {
+          "n": 38,
+          "min": 138.0,
+          "median": 3016.5,
+          "mean": 3417.9,
+          "p90": 7740.0,
+          "max": 10912.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 0.33,
+          "median": 7.86,
+          "mean": 10.98,
+          "p90": 21.5,
+          "max": 38.45
+        }
+      },
+      "vfx_trans": {
+        "corpus_total_tris": 8505,
+        "corpus_share_pct": 0.67,
+        "per_model_tris": {
+          "n": 38,
+          "min": 0.0,
+          "median": 0.0,
+          "mean": 223.8,
+          "p90": 662.0,
+          "max": 4497.0
+        },
+        "per_model_share_pct": {
+          "n": 38,
+          "min": 0.0,
+          "median": 0.0,
+          "mean": 0.6,
+          "p90": 1.68,
+          "max": 9.24
+        }
+      }
+    },
+    "culling_rates": {
+      "skin_culling_by_zone": {
+        "ankles": {
+          "n_models": 38,
+          "fully_culled_count": 30,
+          "partial_or_overlap_count": 7,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 78.95,
+          "fully_culled_pct_of_present": 78.95
+        },
+        "calves_shins": {
+          "n_models": 38,
+          "fully_culled_count": 25,
+          "partial_or_overlap_count": 12,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 65.79,
+          "fully_culled_pct_of_present": 65.79
+        },
+        "chest_bust": {
+          "n_models": 38,
+          "fully_culled_count": 12,
+          "partial_or_overlap_count": 23,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 31.58,
+          "fully_culled_pct_of_present": 31.58
+        },
+        "dynamic_cloth_bones": {
+          "n_models": 38,
+          "fully_culled_count": 0,
+          "partial_or_overlap_count": 0,
+          "no_geo_count": 38,
+          "fully_culled_pct_of_all": 0.0,
+          "fully_culled_pct_of_present": 0.0
+        },
+        "feet_toes": {
+          "n_models": 38,
+          "fully_culled_count": 30,
+          "partial_or_overlap_count": 4,
+          "no_geo_count": 1,
+          "fully_culled_pct_of_all": 78.95,
+          "fully_culled_pct_of_present": 81.08
+        },
+        "forearms": {
+          "n_models": 38,
+          "fully_culled_count": 28,
+          "partial_or_overlap_count": 9,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 73.68,
+          "fully_culled_pct_of_present": 73.68
+        },
+        "hands_fingers": {
+          "n_models": 38,
+          "fully_culled_count": 12,
+          "partial_or_overlap_count": 25,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 31.58,
+          "fully_culled_pct_of_present": 31.58
+        },
+        "head_face": {
+          "n_models": 38,
+          "fully_culled_count": 7,
+          "partial_or_overlap_count": 23,
+          "no_geo_count": 2,
+          "fully_culled_pct_of_all": 18.42,
+          "fully_culled_pct_of_present": 19.44
+        },
+        "knees": {
+          "n_models": 38,
+          "fully_culled_count": 24,
+          "partial_or_overlap_count": 10,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 63.16,
+          "fully_culled_pct_of_present": 63.16
+        },
+        "neck": {
+          "n_models": 38,
+          "fully_culled_count": 0,
+          "partial_or_overlap_count": 38,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 0.0,
+          "fully_culled_pct_of_present": 0.0
+        },
+        "other_bones": {
+          "n_models": 38,
+          "fully_culled_count": 0,
+          "partial_or_overlap_count": 0,
+          "no_geo_count": 38,
+          "fully_culled_pct_of_all": 0.0,
+          "fully_culled_pct_of_present": 0.0
+        },
+        "pelvis_hips_groin": {
+          "n_models": 38,
+          "fully_culled_count": 29,
+          "partial_or_overlap_count": 7,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 76.32,
+          "fully_culled_pct_of_present": 76.32
+        },
+        "shoulders_upper_back": {
+          "n_models": 38,
+          "fully_culled_count": 6,
+          "partial_or_overlap_count": 22,
+          "no_geo_count": 3,
+          "fully_culled_pct_of_all": 15.79,
+          "fully_culled_pct_of_present": 17.14
+        },
+        "thighs": {
+          "n_models": 38,
+          "fully_culled_count": 21,
+          "partial_or_overlap_count": 17,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 55.26,
+          "fully_culled_pct_of_present": 55.26
+        },
+        "upper_arms": {
+          "n_models": 38,
+          "fully_culled_count": 10,
+          "partial_or_overlap_count": 25,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 26.32,
+          "fully_culled_pct_of_present": 26.32
+        },
+        "waist_abdomen": {
+          "n_models": 38,
+          "fully_culled_count": 22,
+          "partial_or_overlap_count": 14,
+          "no_geo_count": 0,
+          "fully_culled_pct_of_all": 57.89,
+          "fully_culled_pct_of_present": 57.89
+        }
+      },
+      "cloth_outer_no_cull_pct": {
+        "n": 38,
+        "min": 0.0,
+        "median": 100.0,
+        "mean": 65.92,
+        "p90": 100.0,
+        "max": 100.0
+      },
+      "skin_boundary_welded_pct": {
+        "n": 38,
+        "mean": 62.4955,
+        "median": 67.885,
+        "p10": 23.948,
+        "p90": 98.292
+      },
+      "overall_co_no_cull_pct": {
+        "n": 38,
+        "mean": 65.9208,
+        "median": 100.0,
+        "p10": 0.0,
+        "p90": 100.0
+      }
+    },
+    "cohort_summaries": {
+      "overall": {
+        "n": 38,
+        "height_visible_m": {
+          "n": 38,
+          "mean": 1.5749,
+          "median": 1.5986,
+          "p10": 1.3361,
+          "p90": 1.77
+        },
+        "total_tris": {
+          "n": 38,
+          "mean": 33214.5263,
+          "median": 27870.0,
+          "p10": 19659.0,
+          "p90": 49773.0
+        },
+        "total_materials": {
+          "n": 38,
+          "mean": 21.8421,
+          "median": 21.0,
+          "p10": 10.7,
+          "p90": 34.3
+        },
+        "cloth_hw_vfx_tris": {
+          "n": 38,
+          "mean": 20092.5263,
+          "median": 16502.5,
+          "p10": 10674.5,
+          "p90": 34545.1
+        },
+        "cloth_pure_tris": {
+          "n": 38,
+          "mean": 16942.8158,
+          "median": 13286.0,
+          "p10": 7779.7,
+          "p90": 31956.1
+        },
+        "cloth_hw_pct_model": {
+          "n": 38,
+          "mean": 58.3282,
+          "median": 59.955,
+          "p10": 46.779,
+          "p90": 69.425
+        },
+        "co_clean_quad_pct": {
+          "n": 38,
+          "mean": 89.4337,
+          "median": 89.355,
+          "p10": 86.478,
+          "p90": 92.754
+        },
+        "co_pos_split_rate_pct": {
+          "n": 38,
+          "mean": 37.26,
+          "median": 38.475,
+          "p10": 23.755,
+          "p90": 48.738
+        },
+        "co_dihedral_median_deg": {
+          "n": 38,
+          "mean": 8.52,
+          "median": 9.08,
+          "p10": 5.033,
+          "p90": 11.565
+        },
+        "co_no_cull_pct": {
+          "n": 38,
+          "mean": 65.9208,
+          "median": 100.0,
+          "p10": 0.0,
+          "p90": 100.0
+        },
+        "co_edge_flag_pct": {
+          "n": 38,
+          "mean": 79.7629,
+          "median": 100.0,
+          "p10": 0.0,
+          "p90": 100.0
+        },
+        "cl_edge_flag_pct": {
+          "n": 17,
+          "mean": 33.6835,
+          "median": 0.0,
+          "p10": 0.0,
+          "p90": 100.0
+        },
+        "co_td_px_cm": {
+          "n": 38,
+          "mean": 19.1857,
+          "median": 18.8365,
+          "p10": 15.598,
+          "p90": 24.0356
+        },
+        "hw_td_px_cm": {
+          "n": 33,
+          "mean": 31.3805,
+          "median": 26.4782,
+          "p10": 16.3917,
+          "p90": 51.9602
+        },
+        "uv_islands": {
+          "n": 38,
+          "mean": 145.3158,
+          "median": 124.0,
+          "p10": 63.6,
+          "p90": 237.9
+        },
+        "skin_boundary_welded_pct": {
+          "n": 38,
+          "mean": 62.4955,
+          "median": 67.885,
+          "p10": 23.948,
+          "p90": 98.292
+        },
+        "bdef1_pct": {
+          "n": 38,
+          "mean": 32.6724,
+          "median": 30.505,
+          "p10": 18.79,
+          "p90": 49.057
+        },
+        "bdef2_pct": {
+          "n": 38,
+          "mean": 55.2966,
+          "median": 56.875,
+          "p10": 38.859,
+          "p90": 69.73
+        },
+        "bdef4_pct": {
+          "n": 38,
+          "mean": 11.9882,
+          "median": 9.945,
+          "p10": 0.0,
+          "p90": 30.116
+        },
+        "active_bones_mean": {
+          "n": 38,
+          "mean": 1.828,
+          "median": 1.8174,
+          "p10": 1.5364,
+          "p90": 2.1327
+        },
+        "hw_single_bone_rigid_pct": {
+          "n": 32,
+          "mean": 43.0984,
+          "median": 36.665,
+          "p10": 0.833,
+          "p90": 87.417
+        },
+        "hw_smooth_blended_pct": {
+          "n": 32,
+          "mean": 42.9247,
+          "median": 41.67,
+          "p10": 0.833,
+          "p90": 78.094
+        },
+        "cloth_chain_count": {
+          "n": 38,
+          "mean": 29.4737,
+          "median": 26.0,
+          "p10": 14.7,
+          "p90": 48.3
+        },
+        "skirt_dyn_roots": {
+          "n": 35,
+          "mean": 16.6,
+          "median": 15.0,
+          "p10": 10.0,
+          "p90": 29.2
+        },
+        "total_rbs": {
+          "n": 38,
+          "mean": 241.8421,
+          "median": 225.0,
+          "p10": 102.6,
+          "p90": 409.6
+        },
+        "total_joints": {
+          "n": 38,
+          "mean": 352.4737,
+          "median": 315.5,
+          "p10": 112.5,
+          "p90": 626.7
+        },
+        "flipped_0mm_outer_area_pct": {
+          "n": 38,
+          "mean": 19.8763,
+          "median": 0.0,
+          "p10": 0.0,
+          "p90": 60.205
+        },
+        "solidified_area_pct": {
+          "n": 38,
+          "mean": 14.7884,
+          "median": 11.74,
+          "p10": 4.664,
+          "p90": 31.262
+        },
+        "solidified_thickness_mm": {
+          "n": 38,
+          "mean": 3.1613,
+          "median": 3.32,
+          "p10": 2.384,
+          "p90": 3.781
+        },
+        "clearance_inner_L3_mm": {
+          "n": 37,
+          "mean": 11.0789,
+          "median": 6.0,
+          "p10": 0.0,
+          "p90": 30.324
+        },
+        "clearance_host_L4_mm": {
+          "n": 37,
+          "mean": 7.4681,
+          "median": 6.9,
+          "p10": 0.762,
+          "p90": 14.55
+        },
+        "clearance_host_L5_mm": {
+          "n": 38,
+          "mean": 6.2929,
+          "median": 5.745,
+          "p10": 2.851,
+          "p90": 10.62
+        }
+      },
+      "by_era": {
+        "Genshin 1.x": {
+          "n": 20,
+          "height_visible_m": {
+            "n": 20,
+            "mean": 1.4828,
+            "median": 1.5258,
+            "p10": 1.2345,
+            "p90": 1.6183
+          },
+          "total_tris": {
+            "n": 20,
+            "mean": 25418.55,
+            "median": 20634.5,
+            "p10": 18603.5,
+            "p90": 45523.1
+          },
+          "total_materials": {
+            "n": 20,
+            "mean": 14.9,
+            "median": 13.5,
+            "p10": 9.8,
+            "p90": 21.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 20,
+            "mean": 16189.1,
+            "median": 12615.0,
+            "p10": 8135.9,
+            "p90": 36926.9
+          },
+          "cloth_pure_tris": {
+            "n": 20,
+            "mean": 15209.05,
+            "median": 11956.5,
+            "p10": 6553.4,
+            "p90": 35203.7
+          },
+          "cloth_hw_pct_model": {
+            "n": 20,
+            "mean": 60.259,
+            "median": 61.395,
+            "p10": 45.232,
+            "p90": 72.755
+          },
+          "co_clean_quad_pct": {
+            "n": 20,
+            "mean": 88.755,
+            "median": 89.325,
+            "p10": 85.933,
+            "p90": 91.45
+          },
+          "co_pos_split_rate_pct": {
+            "n": 20,
+            "mean": 36.9745,
+            "median": 39.735,
+            "p10": 23.242,
+            "p90": 48.591
+          },
+          "co_dihedral_median_deg": {
+            "n": 20,
+            "mean": 9.142,
+            "median": 9.64,
+            "p10": 4.8,
+            "p90": 11.984
+          },
+          "co_no_cull_pct": {
+            "n": 20,
+            "mean": 96.9165,
+            "median": 100.0,
+            "p10": 82.997,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 20,
+            "mean": 65.0,
+            "median": 100.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 1,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_td_px_cm": {
+            "n": 20,
+            "mean": 18.5271,
+            "median": 17.4407,
+            "p10": 15.8433,
+            "p90": 22.3651
+          },
+          "hw_td_px_cm": {
+            "n": 16,
+            "mean": 29.8191,
+            "median": 24.2711,
+            "p10": 16.7024,
+            "p90": 55.2712
+          },
+          "uv_islands": {
+            "n": 20,
+            "mean": 89.3,
+            "median": 84.0,
+            "p10": 55.4,
+            "p90": 128.4
+          },
+          "skin_boundary_welded_pct": {
+            "n": 20,
+            "mean": 62.844,
+            "median": 68.685,
+            "p10": 26.361,
+            "p90": 89.47
+          },
+          "bdef1_pct": {
+            "n": 20,
+            "mean": 37.8115,
+            "median": 36.795,
+            "p10": 27.808,
+            "p90": 51.604
+          },
+          "bdef2_pct": {
+            "n": 20,
+            "mean": 59.4915,
+            "median": 58.78,
+            "p10": 48.396,
+            "p90": 70.402
+          },
+          "bdef4_pct": {
+            "n": 20,
+            "mean": 2.697,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 9.472
+          },
+          "active_bones_mean": {
+            "n": 20,
+            "mean": 1.6578,
+            "median": 1.6321,
+            "p10": 1.484,
+            "p90": 1.8258
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 15,
+            "mean": 57.08,
+            "median": 66.67,
+            "p10": 0.0,
+            "p90": 96.668
+          },
+          "hw_smooth_blended_pct": {
+            "n": 15,
+            "mean": 29.184,
+            "median": 13.33,
+            "p10": 0.0,
+            "p90": 91.428
+          },
+          "cloth_chain_count": {
+            "n": 20,
+            "mean": 20.95,
+            "median": 20.5,
+            "p10": 13.4,
+            "p90": 34.0
+          },
+          "skirt_dyn_roots": {
+            "n": 19,
+            "mean": 15.0526,
+            "median": 14.0,
+            "p10": 9.2,
+            "p90": 25.6
+          },
+          "total_rbs": {
+            "n": 20,
+            "mean": 184.7,
+            "median": 182.5,
+            "p10": 79.6,
+            "p90": 289.7
+          },
+          "total_joints": {
+            "n": 20,
+            "mean": 267.5,
+            "median": 218.5,
+            "p10": 101.8,
+            "p90": 483.3
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 20,
+            "mean": 1.3225,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "solidified_area_pct": {
+            "n": 20,
+            "mean": 20.4305,
+            "median": 15.445,
+            "p10": 5.87,
+            "p90": 40.19
+          },
+          "solidified_thickness_mm": {
+            "n": 20,
+            "mean": 3.404,
+            "median": 3.52,
+            "p10": 2.968,
+            "p90": 3.837
+          },
+          "clearance_inner_L3_mm": {
+            "n": 20,
+            "mean": 12.9105,
+            "median": 8.52,
+            "p10": 1.665,
+            "p90": 26.888
+          },
+          "clearance_host_L4_mm": {
+            "n": 19,
+            "mean": 9.7179,
+            "median": 8.01,
+            "p10": 1.112,
+            "p90": 18.192
+          },
+          "clearance_host_L5_mm": {
+            "n": 20,
+            "mean": 6.464,
+            "median": 5.675,
+            "p10": 2.609,
+            "p90": 12.571
+          }
+        },
+        "HSR 1.x": {
+          "n": 9,
+          "height_visible_m": {
+            "n": 9,
+            "mean": 1.6306,
+            "median": 1.651,
+            "p10": 1.3511,
+            "p90": 1.8505
+          },
+          "total_tris": {
+            "n": 9,
+            "mean": 31281.3333,
+            "median": 32869.0,
+            "p10": 25711.8,
+            "p90": 37350.6
+          },
+          "total_materials": {
+            "n": 9,
+            "mean": 26.6667,
+            "median": 27.0,
+            "p10": 22.6,
+            "p90": 33.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 9,
+            "mean": 17260.7778,
+            "median": 16613.0,
+            "p10": 13100.2,
+            "p90": 23037.6
+          },
+          "cloth_pure_tris": {
+            "n": 9,
+            "mean": 11834.3333,
+            "median": 12765.0,
+            "p10": 7692.6,
+            "p90": 15015.4
+          },
+          "cloth_hw_pct_model": {
+            "n": 9,
+            "mean": 54.8089,
+            "median": 57.93,
+            "p10": 46.046,
+            "p90": 62.624
+          },
+          "co_clean_quad_pct": {
+            "n": 9,
+            "mean": 91.0622,
+            "median": 91.05,
+            "p10": 88.684,
+            "p90": 94.008
+          },
+          "co_pos_split_rate_pct": {
+            "n": 9,
+            "mean": 40.7489,
+            "median": 40.72,
+            "p10": 30.198,
+            "p90": 49.772
+          },
+          "co_dihedral_median_deg": {
+            "n": 9,
+            "mean": 8.4989,
+            "median": 9.18,
+            "p10": 6.692,
+            "p90": 9.494
+          },
+          "co_no_cull_pct": {
+            "n": 9,
+            "mean": 62.9622,
+            "median": 83.33,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 9,
+            "mean": 97.0233,
+            "median": 100.0,
+            "p10": 87.142,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 7,
+            "mean": 32.1429,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 85.0
+          },
+          "co_td_px_cm": {
+            "n": 9,
+            "mean": 20.2242,
+            "median": 21.2713,
+            "p10": 16.3883,
+            "p90": 24.0833
+          },
+          "hw_td_px_cm": {
+            "n": 9,
+            "mean": 23.5101,
+            "median": 23.69,
+            "p10": 18.6268,
+            "p90": 29.9071
+          },
+          "uv_islands": {
+            "n": 9,
+            "mean": 181.2222,
+            "median": 178.0,
+            "p10": 135.4,
+            "p90": 237.6
+          },
+          "skin_boundary_welded_pct": {
+            "n": 9,
+            "mean": 42.6011,
+            "median": 52.24,
+            "p10": 0.0,
+            "p90": 71.524
+          },
+          "bdef1_pct": {
+            "n": 9,
+            "mean": 25.8667,
+            "median": 20.55,
+            "p10": 16.494,
+            "p90": 36.858
+          },
+          "bdef2_pct": {
+            "n": 9,
+            "mean": 57.0322,
+            "median": 57.11,
+            "p10": 42.842,
+            "p90": 71.444
+          },
+          "bdef4_pct": {
+            "n": 9,
+            "mean": 16.9289,
+            "median": 16.5,
+            "p10": 8.768,
+            "p90": 25.96
+          },
+          "active_bones_mean": {
+            "n": 9,
+            "mean": 1.9472,
+            "median": 1.8819,
+            "p10": 1.8107,
+            "p90": 2.1171
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 9,
+            "mean": 30.1456,
+            "median": 29.17,
+            "p10": 13.098,
+            "p90": 47.29
+          },
+          "hw_smooth_blended_pct": {
+            "n": 9,
+            "mean": 58.6056,
+            "median": 63.54,
+            "p10": 39.382,
+            "p90": 70.762
+          },
+          "cloth_chain_count": {
+            "n": 9,
+            "mean": 34.6667,
+            "median": 28.0,
+            "p10": 21.0,
+            "p90": 52.0
+          },
+          "skirt_dyn_roots": {
+            "n": 9,
+            "mean": 21.3333,
+            "median": 16.0,
+            "p10": 12.8,
+            "p90": 32.4
+          },
+          "total_rbs": {
+            "n": 9,
+            "mean": 333.5556,
+            "median": 304.0,
+            "p10": 226.2,
+            "p90": 465.0
+          },
+          "total_joints": {
+            "n": 9,
+            "mean": 524.3333,
+            "median": 443.0,
+            "p10": 293.6,
+            "p90": 801.4
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 9,
+            "mean": 30.7922,
+            "median": 25.39,
+            "p10": 0.0,
+            "p90": 75.492
+          },
+          "solidified_area_pct": {
+            "n": 9,
+            "mean": 8.7133,
+            "median": 9.02,
+            "p10": 4.176,
+            "p90": 13.54
+          },
+          "solidified_thickness_mm": {
+            "n": 9,
+            "mean": 3.2411,
+            "median": 3.32,
+            "p10": 2.694,
+            "p90": 3.716
+          },
+          "clearance_inner_L3_mm": {
+            "n": 8,
+            "mean": 16.56,
+            "median": 13.3,
+            "p10": 0.0,
+            "p90": 39.42
+          },
+          "clearance_host_L4_mm": {
+            "n": 9,
+            "mean": 7.2256,
+            "median": 7.13,
+            "p10": 3.818,
+            "p90": 10.634
+          },
+          "clearance_host_L5_mm": {
+            "n": 9,
+            "mean": 6.9244,
+            "median": 7.55,
+            "p10": 4.122,
+            "p90": 8.912
+          }
+        },
+        "HSR 2.x": {
+          "n": 4,
+          "height_visible_m": {
+            "n": 4,
+            "mean": 1.7839,
+            "median": 1.7456,
+            "p10": 1.7227,
+            "p90": 1.8755
+          },
+          "total_tris": {
+            "n": 4,
+            "mean": 42714.75,
+            "median": 41892.5,
+            "p10": 38674.7,
+            "p90": 47412.6
+          },
+          "total_materials": {
+            "n": 4,
+            "mean": 34.25,
+            "median": 36.0,
+            "p10": 27.0,
+            "p90": 40.1
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 4,
+            "mean": 26309.5,
+            "median": 26790.5,
+            "p10": 20035.7,
+            "p90": 32198.5
+          },
+          "cloth_pure_tris": {
+            "n": 4,
+            "mean": 18969.25,
+            "median": 18507.0,
+            "p10": 15197.0,
+            "p90": 23111.3
+          },
+          "cloth_hw_pct_model": {
+            "n": 4,
+            "mean": 58.215,
+            "median": 60.38,
+            "p10": 50.862,
+            "p90": 63.836
+          },
+          "co_clean_quad_pct": {
+            "n": 4,
+            "mean": 88.515,
+            "median": 88.435,
+            "p10": 88.084,
+            "p90": 89.01
+          },
+          "co_pos_split_rate_pct": {
+            "n": 4,
+            "mean": 38.695,
+            "median": 39.135,
+            "p10": 31.145,
+            "p90": 45.893
+          },
+          "co_dihedral_median_deg": {
+            "n": 4,
+            "mean": 7.5425,
+            "median": 7.915,
+            "p10": 6.084,
+            "p90": 8.703
+          },
+          "co_no_cull_pct": {
+            "n": 4,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_edge_flag_pct": {
+            "n": 4,
+            "mean": 94.445,
+            "median": 94.445,
+            "p10": 88.89,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 4,
+            "mean": 61.905,
+            "median": 66.665,
+            "p10": 20.002,
+            "p90": 100.0
+          },
+          "co_td_px_cm": {
+            "n": 4,
+            "mean": 20.2304,
+            "median": 18.9683,
+            "p10": 17.0856,
+            "p90": 24.3848
+          },
+          "hw_td_px_cm": {
+            "n": 3,
+            "mean": 37.0616,
+            "median": 35.2983,
+            "p10": 30.6882,
+            "p90": 44.1402
+          },
+          "uv_islands": {
+            "n": 4,
+            "mean": 262.25,
+            "median": 224.5,
+            "p10": 195.3,
+            "p90": 359.4
+          },
+          "skin_boundary_welded_pct": {
+            "n": 4,
+            "mean": 70.6225,
+            "median": 65.51,
+            "p10": 55.659,
+            "p90": 89.676
+          },
+          "bdef1_pct": {
+            "n": 4,
+            "mean": 32.465,
+            "median": 31.835,
+            "p10": 20.609,
+            "p90": 44.825
+          },
+          "bdef2_pct": {
+            "n": 4,
+            "mean": 38.1725,
+            "median": 37.905,
+            "p10": 28.159,
+            "p90": 48.4
+          },
+          "bdef4_pct": {
+            "n": 4,
+            "mean": 29.3425,
+            "median": 30.26,
+            "p10": 27.009,
+            "p90": 30.942
+          },
+          "active_bones_mean": {
+            "n": 4,
+            "mean": 2.0503,
+            "median": 2.0457,
+            "p10": 1.9031,
+            "p90": 2.2013
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 3,
+            "mean": 37.0667,
+            "median": 43.64,
+            "p10": 18.728,
+            "p90": 52.776
+          },
+          "hw_smooth_blended_pct": {
+            "n": 3,
+            "mean": 39.0,
+            "median": 36.36,
+            "p10": 23.448,
+            "p90": 55.608
+          },
+          "cloth_chain_count": {
+            "n": 4,
+            "mean": 46.0,
+            "median": 41.0,
+            "p10": 30.4,
+            "p90": 65.6
+          },
+          "skirt_dyn_roots": {
+            "n": 2,
+            "mean": 14.5,
+            "median": 14.5,
+            "p10": 10.9,
+            "p90": 18.1
+          },
+          "total_rbs": {
+            "n": 4,
+            "mean": 259.5,
+            "median": 261.5,
+            "p10": 231.7,
+            "p90": 285.7
+          },
+          "total_joints": {
+            "n": 4,
+            "mean": 310.25,
+            "median": 321.0,
+            "p10": 252.2,
+            "p90": 359.7
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 4,
+            "mean": 39.0475,
+            "median": 41.225,
+            "p10": 32.672,
+            "p90": 43.681
+          },
+          "solidified_area_pct": {
+            "n": 4,
+            "mean": 9.955,
+            "median": 5.9,
+            "p10": 5.624,
+            "p90": 17.53
+          },
+          "solidified_thickness_mm": {
+            "n": 4,
+            "mean": 2.77,
+            "median": 2.645,
+            "p10": 2.427,
+            "p90": 3.213
+          },
+          "clearance_inner_L3_mm": {
+            "n": 4,
+            "mean": 2.9475,
+            "median": 0.905,
+            "p10": 0.003,
+            "p90": 7.526
+          },
+          "clearance_host_L4_mm": {
+            "n": 4,
+            "mean": 2.13,
+            "median": 1.795,
+            "p10": 1.327,
+            "p90": 3.201
+          },
+          "clearance_host_L5_mm": {
+            "n": 4,
+            "mean": 4.3275,
+            "median": 4.535,
+            "p10": 2.46,
+            "p90": 6.029
+          }
+        },
+        "HSR 3.x": {
+          "n": 4,
+          "height_visible_m": {
+            "n": 4,
+            "mean": 1.7327,
+            "median": 1.736,
+            "p10": 1.7187,
+            "p90": 1.7441
+          },
+          "total_tris": {
+            "n": 4,
+            "mean": 45440.5,
+            "median": 47379.5,
+            "p10": 35836.3,
+            "p90": 53493.5
+          },
+          "total_materials": {
+            "n": 4,
+            "mean": 32.5,
+            "median": 34.0,
+            "p10": 28.8,
+            "p90": 35.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 4,
+            "mean": 25738.5,
+            "median": 27908.0,
+            "p10": 18547.9,
+            "p90": 31193.5
+          },
+          "cloth_pure_tris": {
+            "n": 4,
+            "mean": 20536.25,
+            "median": 18874.0,
+            "p10": 14975.3,
+            "p90": 27427.0
+          },
+          "cloth_hw_pct_model": {
+            "n": 4,
+            "mean": 55.365,
+            "median": 57.495,
+            "p10": 50.655,
+            "p90": 58.371
+          },
+          "co_clean_quad_pct": {
+            "n": 4,
+            "mean": 88.9775,
+            "median": 88.715,
+            "p10": 87.576,
+            "p90": 90.589
+          },
+          "co_pos_split_rate_pct": {
+            "n": 4,
+            "mean": 35.75,
+            "median": 35.55,
+            "p10": 33.556,
+            "p90": 38.104
+          },
+          "co_dihedral_median_deg": {
+            "n": 4,
+            "mean": 8.025,
+            "median": 7.665,
+            "p10": 7.315,
+            "p90": 9.023
+          },
+          "co_no_cull_pct": {
+            "n": 4,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_edge_flag_pct": {
+            "n": 4,
+            "mean": 95.0,
+            "median": 100.0,
+            "p10": 86.0,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 4,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_td_px_cm": {
+            "n": 4,
+            "mean": 15.2741,
+            "median": 17.2101,
+            "p10": 9.6252,
+            "p90": 19.3742
+          },
+          "hw_td_px_cm": {
+            "n": 4,
+            "mean": 26.897,
+            "median": 30.4218,
+            "p10": 16.8765,
+            "p90": 34.0975
+          },
+          "uv_islands": {
+            "n": 4,
+            "mean": 242.75,
+            "median": 213.0,
+            "p10": 165.9,
+            "p90": 343.4
+          },
+          "skin_boundary_welded_pct": {
+            "n": 4,
+            "mean": 93.4475,
+            "median": 94.82,
+            "p10": 85.797,
+            "p90": 100.0
+          },
+          "bdef1_pct": {
+            "n": 4,
+            "mean": 25.35,
+            "median": 25.895,
+            "p10": 21.176,
+            "p90": 29.088
+          },
+          "bdef2_pct": {
+            "n": 4,
+            "mean": 47.5225,
+            "median": 47.495,
+            "p10": 38.803,
+            "p90": 56.264
+          },
+          "bdef4_pct": {
+            "n": 4,
+            "mean": 27.1275,
+            "median": 26.61,
+            "p10": 22.506,
+            "p90": 32.163
+          },
+          "active_bones_mean": {
+            "n": 4,
+            "mean": 2.1151,
+            "median": 2.1197,
+            "p10": 2.0535,
+            "p90": 2.1729
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 4,
+            "mean": 35.11,
+            "median": 29.57,
+            "p10": 25.761,
+            "p90": 48.891
+          },
+          "hw_smooth_blended_pct": {
+            "n": 4,
+            "mean": 47.845,
+            "median": 45.03,
+            "p10": 36.756,
+            "p90": 61.186
+          },
+          "cloth_chain_count": {
+            "n": 4,
+            "mean": 39.75,
+            "median": 40.0,
+            "p10": 28.8,
+            "p90": 50.5
+          },
+          "skirt_dyn_roots": {
+            "n": 4,
+            "mean": 15.75,
+            "median": 16.0,
+            "p10": 15.3,
+            "p90": 16.0
+          },
+          "total_rbs": {
+            "n": 4,
+            "mean": 337.0,
+            "median": 370.5,
+            "p10": 270.5,
+            "p90": 376.7
+          },
+          "total_joints": {
+            "n": 4,
+            "mean": 486.0,
+            "median": 533.0,
+            "p10": 389.9,
+            "p90": 544.5
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 4,
+            "mean": 66.38,
+            "median": 69.93,
+            "p10": 40.179,
+            "p90": 89.741
+          },
+          "solidified_area_pct": {
+            "n": 4,
+            "mean": 6.175,
+            "median": 4.985,
+            "p10": 4.656,
+            "p90": 8.646
+          },
+          "solidified_thickness_mm": {
+            "n": 4,
+            "mean": 2.45,
+            "median": 2.485,
+            "p10": 1.704,
+            "p90": 3.168
+          },
+          "clearance_inner_L3_mm": {
+            "n": 4,
+            "mean": 1.6975,
+            "median": 1.225,
+            "p10": 0.312,
+            "p90": 3.461
+          },
+          "clearance_host_L4_mm": {
+            "n": 4,
+            "mean": 1.9925,
+            "median": 1.74,
+            "p10": 0.0,
+            "p90": 4.187
+          },
+          "clearance_host_L5_mm": {
+            "n": 4,
+            "mean": 6.8175,
+            "median": 6.045,
+            "p10": 4.765,
+            "p90": 9.488
+          }
+        },
+        "Hololive": {
+          "n": 1,
+          "height_visible_m": {
+            "n": 1,
+            "mean": 1.4486,
+            "median": 1.4486,
+            "p10": 1.4486,
+            "p90": 1.4486
+          },
+          "total_tris": {
+            "n": 1,
+            "mean": 119628.0,
+            "median": 119628.0,
+            "p10": 119628.0,
+            "p90": 119628.0
+          },
+          "total_materials": {
+            "n": 1,
+            "mean": 25.0,
+            "median": 25.0,
+            "p10": 25.0,
+            "p90": 25.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 1,
+            "mean": 76195.0,
+            "median": 76195.0,
+            "p10": 76195.0,
+            "p90": 76195.0
+          },
+          "cloth_pure_tris": {
+            "n": 1,
+            "mean": 75115.0,
+            "median": 75115.0,
+            "p10": 75115.0,
+            "p90": 75115.0
+          },
+          "cloth_hw_pct_model": {
+            "n": 1,
+            "mean": 63.69,
+            "median": 63.69,
+            "p10": 63.69,
+            "p90": 63.69
+          },
+          "co_clean_quad_pct": {
+            "n": 1,
+            "mean": 93.85,
+            "median": 93.85,
+            "p10": 93.85,
+            "p90": 93.85
+          },
+          "co_pos_split_rate_pct": {
+            "n": 1,
+            "mean": 11.87,
+            "median": 11.87,
+            "p10": 11.87,
+            "p90": 11.87
+          },
+          "co_dihedral_median_deg": {
+            "n": 1,
+            "mean": 2.16,
+            "median": 2.16,
+            "p10": 2.16,
+            "p90": 2.16
+          },
+          "co_no_cull_pct": {
+            "n": 1,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_edge_flag_pct": {
+            "n": 1,
+            "mean": 100.0,
+            "median": 100.0,
+            "p10": 100.0,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 1,
+            "mean": 100.0,
+            "median": 100.0,
+            "p10": 100.0,
+            "p90": 100.0
+          },
+          "co_td_px_cm": {
+            "n": 1,
+            "mean": 34.4797,
+            "median": 34.4797,
+            "p10": 34.4797,
+            "p90": 34.4797
+          },
+          "hw_td_px_cm": {
+            "n": 1,
+            "mean": 128.0863,
+            "median": 128.0863,
+            "p10": 128.0863,
+            "p90": 128.0863
+          },
+          "uv_islands": {
+            "n": 1,
+            "mean": 85.0,
+            "median": 85.0,
+            "p10": 85.0,
+            "p90": 85.0
+          },
+          "skin_boundary_welded_pct": {
+            "n": 1,
+            "mean": 78.26,
+            "median": 78.26,
+            "p10": 78.26,
+            "p90": 78.26
+          },
+          "bdef1_pct": {
+            "n": 1,
+            "mean": 21.26,
+            "median": 21.26,
+            "p10": 21.26,
+            "p90": 21.26
+          },
+          "bdef2_pct": {
+            "n": 1,
+            "mean": 55.37,
+            "median": 55.37,
+            "p10": 55.37,
+            "p90": 55.37
+          },
+          "bdef4_pct": {
+            "n": 1,
+            "mean": 23.37,
+            "median": 23.37,
+            "p10": 23.37,
+            "p90": 23.37
+          },
+          "active_bones_mean": {
+            "n": 1,
+            "mean": 2.1197,
+            "median": 2.1197,
+            "p10": 2.1197,
+            "p90": 2.1197
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 1,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "hw_smooth_blended_pct": {
+            "n": 1,
+            "mean": 100.0,
+            "median": 100.0,
+            "p10": 100.0,
+            "p90": 100.0
+          },
+          "cloth_chain_count": {
+            "n": 1,
+            "mean": 46.0,
+            "median": 46.0,
+            "p10": 46.0,
+            "p90": 46.0
+          },
+          "skirt_dyn_roots": {
+            "n": 1,
+            "mean": 11.0,
+            "median": 11.0,
+            "p10": 11.0,
+            "p90": 11.0
+          },
+          "total_rbs": {
+            "n": 1,
+            "mean": 108.0,
+            "median": 108.0,
+            "p10": 108.0,
+            "p90": 108.0
+          },
+          "total_joints": {
+            "n": 1,
+            "mean": 140.0,
+            "median": 140.0,
+            "p10": 140.0,
+            "p90": 140.0
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 1,
+            "mean": 30.01,
+            "median": 30.01,
+            "p10": 30.01,
+            "p90": 30.01
+          },
+          "solidified_area_pct": {
+            "n": 1,
+            "mean": 10.41,
+            "median": 10.41,
+            "p10": 10.41,
+            "p90": 10.41
+          },
+          "solidified_thickness_mm": {
+            "n": 1,
+            "mean": 2.0,
+            "median": 2.0,
+            "p10": 2.0,
+            "p90": 2.0
+          },
+          "clearance_inner_L3_mm": {
+            "n": 1,
+            "mean": 0.65,
+            "median": 0.65,
+            "p10": 0.65,
+            "p90": 0.65
+          },
+          "clearance_host_L4_mm": {
+            "n": 1,
+            "mean": 10.16,
+            "median": 10.16,
+            "p10": 10.16,
+            "p90": 10.16
+          },
+          "clearance_host_L5_mm": {
+            "n": 1,
+            "mean": 2.95,
+            "median": 2.95,
+            "p10": 2.95,
+            "p90": 2.95
+          }
+        }
+      },
+      "by_gender": {
+        "F": {
+          "n": 27,
+          "height_visible_m": {
+            "n": 27,
+            "mean": 1.5145,
+            "median": 1.5644,
+            "p10": 1.2283,
+            "p90": 1.7414
+          },
+          "total_tris": {
+            "n": 27,
+            "mean": 32601.8519,
+            "median": 26306.0,
+            "p10": 18921.4,
+            "p90": 52979.0
+          },
+          "total_materials": {
+            "n": 27,
+            "mean": 19.8889,
+            "median": 20.0,
+            "p10": 10.6,
+            "p90": 33.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 27,
+            "mean": 19480.4815,
+            "median": 13148.0,
+            "p10": 9361.8,
+            "p90": 34243.4
+          },
+          "cloth_pure_tris": {
+            "n": 27,
+            "mean": 17385.5556,
+            "median": 12360.0,
+            "p10": 6194.6,
+            "p90": 32723.6
+          },
+          "cloth_hw_pct_model": {
+            "n": 27,
+            "mean": 57.6326,
+            "median": 60.13,
+            "p10": 42.882,
+            "p90": 69.52
+          },
+          "co_clean_quad_pct": {
+            "n": 27,
+            "mean": 89.3219,
+            "median": 89.58,
+            "p10": 86.01,
+            "p90": 92.842
+          },
+          "co_pos_split_rate_pct": {
+            "n": 27,
+            "mean": 37.11,
+            "median": 37.85,
+            "p10": 23.596,
+            "p90": 48.924
+          },
+          "co_dihedral_median_deg": {
+            "n": 27,
+            "mean": 8.4696,
+            "median": 9.03,
+            "p10": 4.71,
+            "p90": 11.804
+          },
+          "co_no_cull_pct": {
+            "n": 27,
+            "mean": 75.8022,
+            "median": 100.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 27,
+            "mean": 81.07,
+            "median": 100.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 9,
+            "mean": 31.4811,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_td_px_cm": {
+            "n": 27,
+            "mean": 20.1696,
+            "median": 19.4094,
+            "p10": 15.9022,
+            "p90": 25.454
+          },
+          "hw_td_px_cm": {
+            "n": 23,
+            "mean": 34.0808,
+            "median": 26.5272,
+            "p10": 17.4198,
+            "p90": 56.4164
+          },
+          "uv_islands": {
+            "n": 27,
+            "mean": 126.3333,
+            "median": 106.0,
+            "p10": 57.2,
+            "p90": 229.8
+          },
+          "skin_boundary_welded_pct": {
+            "n": 27,
+            "mean": 66.9915,
+            "median": 70.83,
+            "p10": 28.812,
+            "p90": 100.0
+          },
+          "bdef1_pct": {
+            "n": 27,
+            "mean": 33.8304,
+            "median": 34.57,
+            "p10": 19.936,
+            "p90": 47.766
+          },
+          "bdef2_pct": {
+            "n": 27,
+            "mean": 57.6126,
+            "median": 57.01,
+            "p10": 45.136,
+            "p90": 70.738
+          },
+          "bdef4_pct": {
+            "n": 27,
+            "mean": 8.5507,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 26.24
+          },
+          "active_bones_mean": {
+            "n": 27,
+            "mean": 1.7754,
+            "median": 1.7141,
+            "p10": 1.5223,
+            "p90": 2.0928
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 22,
+            "mean": 48.5823,
+            "median": 45.0,
+            "p10": 0.0,
+            "p90": 91.253
+          },
+          "hw_smooth_blended_pct": {
+            "n": 22,
+            "mean": 38.155,
+            "median": 28.275,
+            "p10": 0.0,
+            "p90": 96.667
+          },
+          "cloth_chain_count": {
+            "n": 27,
+            "mean": 28.0741,
+            "median": 22.0,
+            "p10": 14.0,
+            "p90": 48.4
+          },
+          "skirt_dyn_roots": {
+            "n": 26,
+            "mean": 16.4615,
+            "median": 14.0,
+            "p10": 10.0,
+            "p90": 31.0
+          },
+          "total_rbs": {
+            "n": 27,
+            "mean": 235.7037,
+            "median": 203.0,
+            "p10": 86.0,
+            "p90": 442.8
+          },
+          "total_joints": {
+            "n": 27,
+            "mean": 348.0741,
+            "median": 282.0,
+            "p10": 107.0,
+            "p90": 721.0
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 27,
+            "mean": 16.6107,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 58.13
+          },
+          "solidified_area_pct": {
+            "n": 27,
+            "mean": 15.57,
+            "median": 13.3,
+            "p10": 5.04,
+            "p90": 32.136
+          },
+          "solidified_thickness_mm": {
+            "n": 27,
+            "mean": 3.1793,
+            "median": 3.32,
+            "p10": 2.346,
+            "p90": 3.788
+          },
+          "clearance_inner_L3_mm": {
+            "n": 27,
+            "mean": 11.8852,
+            "median": 6.0,
+            "p10": 0.0,
+            "p90": 38.108
+          },
+          "clearance_host_L4_mm": {
+            "n": 26,
+            "mean": 8.3658,
+            "median": 7.585,
+            "p10": 1.425,
+            "p90": 16.115
+          },
+          "clearance_host_L5_mm": {
+            "n": 27,
+            "mean": 6.5167,
+            "median": 5.92,
+            "p10": 2.576,
+            "p90": 11.444
+          }
+        },
+        "M": {
+          "n": 11,
+          "height_visible_m": {
+            "n": 11,
+            "mean": 1.7232,
+            "median": 1.7431,
+            "p10": 1.5408,
+            "p90": 1.8975
+          },
+          "total_tris": {
+            "n": 11,
+            "mean": 34718.3636,
+            "median": 33112.0,
+            "p10": 21851.0,
+            "p90": 45317.0
+          },
+          "total_materials": {
+            "n": 11,
+            "mean": 26.6364,
+            "median": 27.0,
+            "p10": 12.0,
+            "p90": 38.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 11,
+            "mean": 21594.8182,
+            "median": 17132.0,
+            "p10": 13844.0,
+            "p90": 33604.0
+          },
+          "cloth_pure_tris": {
+            "n": 11,
+            "mean": 15856.0909,
+            "median": 13973.0,
+            "p10": 10276.0,
+            "p90": 20028.0
+          },
+          "cloth_hw_pct_model": {
+            "n": 11,
+            "mean": 60.0355,
+            "median": 59.78,
+            "p10": 48.07,
+            "p90": 63.28
+          },
+          "co_clean_quad_pct": {
+            "n": 11,
+            "mean": 89.7082,
+            "median": 89.22,
+            "p10": 87.77,
+            "p90": 91.21
+          },
+          "co_pos_split_rate_pct": {
+            "n": 11,
+            "mean": 37.6282,
+            "median": 39.1,
+            "p10": 23.95,
+            "p90": 47.76
+          },
+          "co_dihedral_median_deg": {
+            "n": 11,
+            "mean": 8.6436,
+            "median": 9.13,
+            "p10": 6.78,
+            "p90": 9.95
+          },
+          "co_no_cull_pct": {
+            "n": 11,
+            "mean": 41.6664,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 11,
+            "mean": 76.5545,
+            "median": 88.89,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 8,
+            "mean": 36.1613,
+            "median": 7.145,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_td_px_cm": {
+            "n": 11,
+            "mean": 16.7708,
+            "median": 16.9617,
+            "p10": 12.9224,
+            "p90": 21.2713
+          },
+          "hw_td_px_cm": {
+            "n": 10,
+            "mean": 25.1698,
+            "median": 23.9416,
+            "p10": 13.7752,
+            "p90": 35.9237
+          },
+          "uv_islands": {
+            "n": 11,
+            "mean": 191.9091,
+            "median": 178.0,
+            "p10": 92.0,
+            "p90": 240.0
+          },
+          "skin_boundary_welded_pct": {
+            "n": 11,
+            "mean": 51.46,
+            "median": 59.74,
+            "p10": 0.0,
+            "p90": 84.15
+          },
+          "bdef1_pct": {
+            "n": 11,
+            "mean": 29.83,
+            "median": 28.56,
+            "p10": 19.15,
+            "p90": 48.73
+          },
+          "bdef2_pct": {
+            "n": 11,
+            "mean": 49.6118,
+            "median": 51.27,
+            "p10": 35.83,
+            "p90": 62.79
+          },
+          "bdef4_pct": {
+            "n": 11,
+            "mean": 20.4255,
+            "median": 21.54,
+            "p10": 8.93,
+            "p90": 33.75
+          },
+          "active_bones_mean": {
+            "n": 11,
+            "mean": 1.9569,
+            "median": 1.9167,
+            "p10": 1.8111,
+            "p90": 2.1772
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 10,
+            "mean": 31.034,
+            "median": 27.68,
+            "p10": 13.694,
+            "p90": 55.11
+          },
+          "hw_smooth_blended_pct": {
+            "n": 10,
+            "mean": 53.418,
+            "median": 52.605,
+            "p10": 34.746,
+            "p90": 74.286
+          },
+          "cloth_chain_count": {
+            "n": 11,
+            "mean": 32.9091,
+            "median": 28.0,
+            "p10": 21.0,
+            "p90": 47.0
+          },
+          "skirt_dyn_roots": {
+            "n": 9,
+            "mean": 17.0,
+            "median": 16.0,
+            "p10": 12.8,
+            "p90": 22.6
+          },
+          "total_rbs": {
+            "n": 11,
+            "mean": 256.9091,
+            "median": 238.0,
+            "p10": 196.0,
+            "p90": 377.0
+          },
+          "total_joints": {
+            "n": 11,
+            "mean": 363.2727,
+            "median": 329.0,
+            "p10": 256.0,
+            "p90": 549.0
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 11,
+            "mean": 27.8918,
+            "median": 27.18,
+            "p10": 0.0,
+            "p90": 54.13
+          },
+          "solidified_area_pct": {
+            "n": 11,
+            "mean": 12.87,
+            "median": 5.86,
+            "p10": 4.67,
+            "p90": 20.72
+          },
+          "solidified_thickness_mm": {
+            "n": 11,
+            "mean": 3.1173,
+            "median": 3.32,
+            "p10": 2.39,
+            "p90": 3.65
+          },
+          "clearance_inner_L3_mm": {
+            "n": 10,
+            "mean": 8.902,
+            "median": 7.575,
+            "p10": 0.009,
+            "p90": 20.699
+          },
+          "clearance_host_L4_mm": {
+            "n": 11,
+            "mean": 5.3464,
+            "median": 3.91,
+            "p10": 0.0,
+            "p90": 10.59
+          },
+          "clearance_host_L5_mm": {
+            "n": 11,
+            "mean": 5.7436,
+            "median": 5.49,
+            "p10": 3.58,
+            "p90": 7.64
+          }
+        }
+      },
+      "by_game_gender": {
+        "Genshin F": {
+          "n": 18,
+          "height_visible_m": {
+            "n": 18,
+            "mean": 1.478,
+            "median": 1.533,
+            "p10": 1.2304,
+            "p90": 1.6197
+          },
+          "total_tris": {
+            "n": 18,
+            "mean": 24575.0556,
+            "median": 20469.0,
+            "p10": 18500.5,
+            "p90": 34937.6
+          },
+          "total_materials": {
+            "n": 18,
+            "mean": 15.3333,
+            "median": 14.0,
+            "p10": 9.4,
+            "p90": 21.0
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 18,
+            "mean": 15268.8333,
+            "median": 12615.0,
+            "p10": 7973.7,
+            "p90": 25909.0
+          },
+          "cloth_pure_tris": {
+            "n": 18,
+            "mean": 14269.6667,
+            "median": 11602.5,
+            "p10": 6314.2,
+            "p90": 24234.6
+          },
+          "cloth_hw_pct_model": {
+            "n": 18,
+            "mean": 59.1756,
+            "median": 61.395,
+            "p10": 43.356,
+            "p90": 70.612
+          },
+          "co_clean_quad_pct": {
+            "n": 18,
+            "mean": 88.7228,
+            "median": 89.325,
+            "p10": 85.839,
+            "p90": 91.63
+          },
+          "co_pos_split_rate_pct": {
+            "n": 18,
+            "mean": 37.2156,
+            "median": 39.735,
+            "p10": 23.742,
+            "p90": 48.813
+          },
+          "co_dihedral_median_deg": {
+            "n": 18,
+            "mean": 9.2356,
+            "median": 9.64,
+            "p10": 4.74,
+            "p90": 12.152
+          },
+          "co_no_cull_pct": {
+            "n": 18,
+            "mean": 97.9628,
+            "median": 100.0,
+            "p10": 94.999,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 18,
+            "mean": 72.2222,
+            "median": 100.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 1,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_td_px_cm": {
+            "n": 18,
+            "mean": 18.7817,
+            "median": 18.414,
+            "p10": 15.8335,
+            "p90": 22.3912
+          },
+          "hw_td_px_cm": {
+            "n": 15,
+            "mean": 30.5422,
+            "median": 26.4782,
+            "p10": 16.5988,
+            "p90": 55.6529
+          },
+          "uv_islands": {
+            "n": 18,
+            "mean": 89.8889,
+            "median": 84.0,
+            "p10": 54.2,
+            "p90": 131.2
+          },
+          "skin_boundary_welded_pct": {
+            "n": 18,
+            "mean": 64.3078,
+            "median": 68.685,
+            "p10": 29.069,
+            "p90": 91.81
+          },
+          "bdef1_pct": {
+            "n": 18,
+            "mean": 37.7344,
+            "median": 36.795,
+            "p10": 27.081,
+            "p90": 52.032
+          },
+          "bdef2_pct": {
+            "n": 18,
+            "mean": 59.765,
+            "median": 58.78,
+            "p10": 47.968,
+            "p90": 70.626
+          },
+          "bdef4_pct": {
+            "n": 18,
+            "mean": 2.5006,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 9.947
+          },
+          "active_bones_mean": {
+            "n": 18,
+            "mean": 1.6574,
+            "median": 1.6321,
+            "p10": 1.4797,
+            "p90": 1.8301
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 14,
+            "mean": 59.6264,
+            "median": 70.835,
+            "p10": 0.0,
+            "p90": 97.501
+          },
+          "hw_smooth_blended_pct": {
+            "n": 14,
+            "mean": 25.6564,
+            "median": 12.915,
+            "p10": 0.0,
+            "p90": 85.0
+          },
+          "cloth_chain_count": {
+            "n": 18,
+            "mean": 20.2778,
+            "median": 19.5,
+            "p10": 12.2,
+            "p90": 34.0
+          },
+          "skirt_dyn_roots": {
+            "n": 17,
+            "mean": 14.2353,
+            "median": 12.0,
+            "p10": 8.4,
+            "p90": 24.4
+          },
+          "total_rbs": {
+            "n": 18,
+            "mean": 181.7778,
+            "median": 174.5,
+            "p10": 78.8,
+            "p90": 291.1
+          },
+          "total_joints": {
+            "n": 18,
+            "mean": 258.9444,
+            "median": 216.0,
+            "p10": 97.4,
+            "p90": 487.9
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 18,
+            "mean": 1.4694,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "solidified_area_pct": {
+            "n": 18,
+            "mean": 18.345,
+            "median": 14.61,
+            "p10": 5.79,
+            "p90": 38.124
+          },
+          "solidified_thickness_mm": {
+            "n": 18,
+            "mean": 3.3994,
+            "median": 3.53,
+            "p10": 2.924,
+            "p90": 3.851
+          },
+          "clearance_inner_L3_mm": {
+            "n": 18,
+            "mean": 12.4339,
+            "median": 7.605,
+            "p10": 1.295,
+            "p90": 29.584
+          },
+          "clearance_host_L4_mm": {
+            "n": 17,
+            "mean": 9.7394,
+            "median": 8.01,
+            "p10": 0.834,
+            "p90": 19.994
+          },
+          "clearance_host_L5_mm": {
+            "n": 18,
+            "mean": 6.6361,
+            "median": 5.675,
+            "p10": 2.587,
+            "p90": 12.773
+          }
+        },
+        "Genshin M": {
+          "n": 2,
+          "height_visible_m": {
+            "n": 2,
+            "mean": 1.5256,
+            "median": 1.5256,
+            "p10": 1.5135,
+            "p90": 1.5378
+          },
+          "total_tris": {
+            "n": 2,
+            "mean": 33010.0,
+            "median": 33010.0,
+            "p10": 23164.4,
+            "p90": 42855.6
+          },
+          "total_materials": {
+            "n": 2,
+            "mean": 11.0,
+            "median": 11.0,
+            "p10": 10.2,
+            "p90": 11.8
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 2,
+            "mean": 24471.5,
+            "median": 24471.5,
+            "p10": 14655.9,
+            "p90": 34287.1
+          },
+          "cloth_pure_tris": {
+            "n": 2,
+            "mean": 23663.5,
+            "median": 23663.5,
+            "p10": 14494.3,
+            "p90": 32832.7
+          },
+          "cloth_hw_pct_model": {
+            "n": 2,
+            "mean": 70.01,
+            "median": 70.01,
+            "p10": 61.154,
+            "p90": 78.866
+          },
+          "co_clean_quad_pct": {
+            "n": 2,
+            "mean": 89.045,
+            "median": 89.045,
+            "p10": 88.025,
+            "p90": 90.065
+          },
+          "co_pos_split_rate_pct": {
+            "n": 2,
+            "mean": 34.805,
+            "median": 34.805,
+            "p10": 25.601,
+            "p90": 44.009
+          },
+          "co_dihedral_median_deg": {
+            "n": 2,
+            "mean": 8.3,
+            "median": 8.3,
+            "p10": 5.756,
+            "p90": 10.844
+          },
+          "co_no_cull_pct": {
+            "n": 2,
+            "mean": 87.5,
+            "median": 87.5,
+            "p10": 77.5,
+            "p90": 97.5
+          },
+          "co_edge_flag_pct": {
+            "n": 2,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "co_td_px_cm": {
+            "n": 2,
+            "mean": 16.2361,
+            "median": 16.2361,
+            "p10": 15.9612,
+            "p90": 16.5109
+          },
+          "hw_td_px_cm": {
+            "n": 1,
+            "mean": 18.9723,
+            "median": 18.9723,
+            "p10": 18.9723,
+            "p90": 18.9723
+          },
+          "uv_islands": {
+            "n": 2,
+            "mean": 84.0,
+            "median": 84.0,
+            "p10": 77.6,
+            "p90": 90.4
+          },
+          "skin_boundary_welded_pct": {
+            "n": 2,
+            "mean": 49.67,
+            "median": 49.67,
+            "p10": 24.478,
+            "p90": 74.862
+          },
+          "bdef1_pct": {
+            "n": 2,
+            "mean": 38.505,
+            "median": 38.505,
+            "p10": 30.325,
+            "p90": 46.685
+          },
+          "bdef2_pct": {
+            "n": 2,
+            "mean": 57.03,
+            "median": 57.03,
+            "p10": 52.422,
+            "p90": 61.638
+          },
+          "bdef4_pct": {
+            "n": 2,
+            "mean": 4.465,
+            "median": 4.465,
+            "p10": 0.893,
+            "p90": 8.037
+          },
+          "active_bones_mean": {
+            "n": 2,
+            "mean": 1.6619,
+            "median": 1.6619,
+            "p10": 1.5425,
+            "p90": 1.7813
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 1,
+            "mean": 21.43,
+            "median": 21.43,
+            "p10": 21.43,
+            "p90": 21.43
+          },
+          "hw_smooth_blended_pct": {
+            "n": 1,
+            "mean": 78.57,
+            "median": 78.57,
+            "p10": 78.57,
+            "p90": 78.57
+          },
+          "cloth_chain_count": {
+            "n": 2,
+            "mean": 27.0,
+            "median": 27.0,
+            "p10": 23.0,
+            "p90": 31.0
+          },
+          "skirt_dyn_roots": {
+            "n": 2,
+            "mean": 22.0,
+            "median": 22.0,
+            "p10": 19.6,
+            "p90": 24.4
+          },
+          "total_rbs": {
+            "n": 2,
+            "mean": 211.0,
+            "median": 211.0,
+            "p10": 199.0,
+            "p90": 223.0
+          },
+          "total_joints": {
+            "n": 2,
+            "mean": 344.5,
+            "median": 344.5,
+            "p10": 316.9,
+            "p90": 372.1
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 2,
+            "mean": 0.0,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "solidified_area_pct": {
+            "n": 2,
+            "mean": 39.2,
+            "median": 39.2,
+            "p10": 24.416,
+            "p90": 53.984
+          },
+          "solidified_thickness_mm": {
+            "n": 2,
+            "mean": 3.445,
+            "median": 3.445,
+            "p10": 3.345,
+            "p90": 3.545
+          },
+          "clearance_inner_L3_mm": {
+            "n": 2,
+            "mean": 17.2,
+            "median": 17.2,
+            "p10": 12.68,
+            "p90": 21.72
+          },
+          "clearance_host_L4_mm": {
+            "n": 2,
+            "mean": 9.535,
+            "median": 9.535,
+            "p10": 7.427,
+            "p90": 11.643
+          },
+          "clearance_host_L5_mm": {
+            "n": 2,
+            "mean": 4.915,
+            "median": 4.915,
+            "p10": 3.791,
+            "p90": 6.039
+          }
+        },
+        "HSR F": {
+          "n": 8,
+          "height_visible_m": {
+            "n": 8,
+            "mean": 1.6047,
+            "median": 1.6826,
+            "p10": 1.3338,
+            "p90": 1.7467
+          },
+          "total_tris": {
+            "n": 8,
+            "mean": 39783.875,
+            "median": 37326.5,
+            "p10": 31011.4,
+            "p90": 52807.5
+          },
+          "total_materials": {
+            "n": 8,
+            "mean": 29.5,
+            "median": 33.0,
+            "p10": 22.4,
+            "p90": 34.3
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 8,
+            "mean": 21867.375,
+            "median": 20227.0,
+            "p10": 14661.0,
+            "p90": 30999.5
+          },
+          "cloth_pure_tris": {
+            "n": 8,
+            "mean": 17180.125,
+            "median": 17080.5,
+            "p10": 8804.9,
+            "p90": 26602.4
+          },
+          "cloth_hw_pct_model": {
+            "n": 8,
+            "mean": 53.4038,
+            "median": 53.825,
+            "p10": 44.313,
+            "p90": 62.75
+          },
+          "co_clean_quad_pct": {
+            "n": 8,
+            "mean": 90.1037,
+            "median": 89.7,
+            "p10": 87.76,
+            "p90": 92.943
+          },
+          "co_pos_split_rate_pct": {
+            "n": 8,
+            "mean": 40.0275,
+            "median": 36.755,
+            "p10": 32.488,
+            "p90": 48.707
+          },
+          "co_dihedral_median_deg": {
+            "n": 8,
+            "mean": 7.535,
+            "median": 7.445,
+            "p10": 6.103,
+            "p90": 9.257
+          },
+          "co_no_cull_pct": {
+            "n": 8,
+            "mean": 35.4162,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 8,
+            "mean": 98.6112,
+            "median": 100.0,
+            "p10": 96.667,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 7,
+            "mean": 26.19,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 70.0
+          },
+          "co_td_px_cm": {
+            "n": 8,
+            "mean": 21.5036,
+            "median": 20.5812,
+            "p10": 18.1841,
+            "p90": 26.0327
+          },
+          "hw_td_px_cm": {
+            "n": 7,
+            "mean": 28.234,
+            "median": 28.3038,
+            "p10": 20.5757,
+            "p90": 35.7159
+          },
+          "uv_islands": {
+            "n": 8,
+            "mean": 213.5,
+            "median": 204.0,
+            "p10": 133.6,
+            "p90": 290.6
+          },
+          "skin_boundary_welded_pct": {
+            "n": 8,
+            "mean": 71.6213,
+            "median": 68.28,
+            "p10": 44.494,
+            "p90": 100.0
+          },
+          "bdef1_pct": {
+            "n": 8,
+            "mean": 26.6175,
+            "median": 25.895,
+            "p10": 16.629,
+            "p90": 37.837
+          },
+          "bdef2_pct": {
+            "n": 8,
+            "mean": 53.05,
+            "median": 50.865,
+            "p10": 38.859,
+            "p90": 69.092
+          },
+          "bdef4_pct": {
+            "n": 8,
+            "mean": 20.3113,
+            "median": 21.895,
+            "p10": 8.428,
+            "p90": 30.758
+          },
+          "active_bones_mean": {
+            "n": 8,
+            "mean": 1.9979,
+            "median": 2.0375,
+            "p10": 1.8042,
+            "p90": 2.1907
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 7,
+            "mean": 33.4343,
+            "median": 29.17,
+            "p10": 19.118,
+            "p90": 51.908
+          },
+          "hw_smooth_blended_pct": {
+            "n": 7,
+            "mean": 54.3171,
+            "median": 60.42,
+            "p10": 32.882,
+            "p90": 65.494
+          },
+          "cloth_chain_count": {
+            "n": 8,
+            "mean": 43.375,
+            "median": 47.0,
+            "p10": 27.7,
+            "p90": 55.6
+          },
+          "skirt_dyn_roots": {
+            "n": 8,
+            "mean": 21.875,
+            "median": 17.5,
+            "p10": 14.2,
+            "p90": 32.6
+          },
+          "total_rbs": {
+            "n": 8,
+            "mean": 373.0,
+            "median": 370.5,
+            "p10": 285.7,
+            "p90": 468.0
+          },
+          "total_joints": {
+            "n": 8,
+            "mean": 574.625,
+            "median": 533.0,
+            "p10": 359.7,
+            "p90": 817.6
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 8,
+            "mean": 49.0037,
+            "median": 41.225,
+            "p10": 12.075,
+            "p90": 87.449
+          },
+          "solidified_area_pct": {
+            "n": 8,
+            "mean": 9.9712,
+            "median": 8.57,
+            "p10": 4.593,
+            "p90": 16.446
+          },
+          "solidified_thickness_mm": {
+            "n": 8,
+            "mean": 2.8312,
+            "median": 2.88,
+            "p10": 2.096,
+            "p90": 3.579
+          },
+          "clearance_inner_L3_mm": {
+            "n": 8,
+            "mean": 12.055,
+            "median": 2.53,
+            "p10": 0.0,
+            "p90": 39.42
+          },
+          "clearance_host_L4_mm": {
+            "n": 8,
+            "mean": 5.2225,
+            "median": 4.59,
+            "p10": 1.929,
+            "p90": 9.179
+          },
+          "clearance_host_L5_mm": {
+            "n": 8,
+            "mean": 6.6938,
+            "median": 6.85,
+            "p10": 2.869,
+            "p90": 10.62
+          }
+        },
+        "HSR M": {
+          "n": 9,
+          "height_visible_m": {
+            "n": 9,
+            "mean": 1.7671,
+            "median": 1.7477,
+            "p10": 1.6815,
+            "p90": 1.9037
+          },
+          "total_tris": {
+            "n": 9,
+            "mean": 35098.0,
+            "median": 33112.0,
+            "p10": 26313.4,
+            "p90": 43711.4
+          },
+          "total_materials": {
+            "n": 9,
+            "mean": 30.1111,
+            "median": 27.0,
+            "p10": 23.8,
+            "p90": 38.6
+          },
+          "cloth_hw_vfx_tris": {
+            "n": 9,
+            "mean": 20955.5556,
+            "median": 17132.0,
+            "p10": 15408.0,
+            "p90": 27188.0
+          },
+          "cloth_pure_tris": {
+            "n": 9,
+            "mean": 14121.1111,
+            "median": 13973.0,
+            "p10": 9871.6,
+            "p90": 19174.4
+          },
+          "cloth_hw_pct_model": {
+            "n": 9,
+            "mean": 57.8189,
+            "median": 59.78,
+            "p10": 48.032,
+            "p90": 62.624
+          },
+          "co_clean_quad_pct": {
+            "n": 9,
+            "mean": 89.8556,
+            "median": 89.22,
+            "p10": 88.324,
+            "p90": 91.776
+          },
+          "co_pos_split_rate_pct": {
+            "n": 9,
+            "mean": 38.2556,
+            "median": 39.1,
+            "p10": 28.11,
+            "p90": 48.076
+          },
+          "co_dihedral_median_deg": {
+            "n": 9,
+            "mean": 8.72,
+            "median": 9.13,
+            "p10": 7.124,
+            "p90": 9.638
+          },
+          "co_no_cull_pct": {
+            "n": 9,
+            "mean": 31.4811,
+            "median": 0.0,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_edge_flag_pct": {
+            "n": 9,
+            "mean": 93.5667,
+            "median": 100.0,
+            "p10": 84.568,
+            "p90": 100.0
+          },
+          "cl_edge_flag_pct": {
+            "n": 8,
+            "mean": 36.1613,
+            "median": 7.145,
+            "p10": 0.0,
+            "p90": 100.0
+          },
+          "co_td_px_cm": {
+            "n": 9,
+            "mean": 16.8896,
+            "median": 17.2548,
+            "p10": 11.7913,
+            "p90": 21.559
+          },
+          "hw_td_px_cm": {
+            "n": 9,
+            "mean": 25.8584,
+            "median": 24.1932,
+            "p10": 13.5756,
+            "p90": 37.0822
+          },
+          "uv_islands": {
+            "n": 9,
+            "mean": 215.8889,
+            "median": 183.0,
+            "p10": 159.4,
+            "p90": 275.4
+          },
+          "skin_boundary_welded_pct": {
+            "n": 9,
+            "mean": 51.8578,
+            "median": 59.74,
+            "p10": 0.0,
+            "p90": 85.248
+          },
+          "bdef1_pct": {
+            "n": 9,
+            "mean": 27.9022,
+            "median": 28.56,
+            "p10": 18.422,
+            "p90": 37.764
+          },
+          "bdef2_pct": {
+            "n": 9,
+            "mean": 47.9633,
+            "median": 46.41,
+            "p10": 33.544,
+            "p90": 61.202
+          },
+          "bdef4_pct": {
+            "n": 9,
+            "mean": 23.9722,
+            "median": 22.29,
+            "p10": 11.84,
+            "p90": 35.128
+          },
+          "active_bones_mean": {
+            "n": 9,
+            "mean": 2.0225,
+            "median": 2.0165,
+            "p10": 1.8527,
+            "p90": 2.2184
+          },
+          "hw_single_bone_rigid_pct": {
+            "n": 9,
+            "mean": 32.1011,
+            "median": 29.55,
+            "p10": 13.098,
+            "p90": 55.16
+          },
+          "hw_smooth_blended_pct": {
+            "n": 9,
+            "mean": 50.6233,
+            "median": 48.39,
+            "p10": 33.132,
+            "p90": 70.762
+          },
+          "cloth_chain_count": {
+            "n": 9,
+            "mean": 34.2222,
+            "median": 28.0,
+            "p10": 21.0,
+            "p90": 52.4
+          },
+          "skirt_dyn_roots": {
+            "n": 7,
+            "mean": 15.5714,
+            "median": 15.0,
+            "p10": 12.6,
+            "p90": 18.4
+          },
+          "total_rbs": {
+            "n": 9,
+            "mean": 267.1111,
+            "median": 249.0,
+            "p10": 211.8,
+            "p90": 381.6
+          },
+          "total_joints": {
+            "n": 9,
+            "mean": 367.4444,
+            "median": 329.0,
+            "p10": 249.6,
+            "p90": 559.2
+          },
+          "flipped_0mm_outer_area_pct": {
+            "n": 9,
+            "mean": 34.09,
+            "median": 30.02,
+            "p10": 14.232,
+            "p90": 58.18
+          },
+          "solidified_area_pct": {
+            "n": 9,
+            "mean": 7.0189,
+            "median": 5.82,
+            "p10": 4.344,
+            "p90": 10.756
+          },
+          "solidified_thickness_mm": {
+            "n": 9,
+            "mean": 3.0444,
+            "median": 2.9,
+            "p10": 2.386,
+            "p90": 3.7
+          },
+          "clearance_inner_L3_mm": {
+            "n": 8,
+            "mean": 6.8275,
+            "median": 3.07,
+            "p10": 0.007,
+            "p90": 17.191
+          },
+          "clearance_host_L4_mm": {
+            "n": 9,
+            "mean": 4.4156,
+            "median": 3.66,
+            "p10": 0.0,
+            "p90": 9.902
+          },
+          "clearance_host_L5_mm": {
+            "n": 9,
+            "mean": 5.9278,
+            "median": 5.49,
+            "p10": 4.188,
+            "p90": 7.812
+          }
+        }
+      }
+    }
+  }
 }

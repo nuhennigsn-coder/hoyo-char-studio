@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""CelestiaDSL Desafío 16 — Zero-Dependency Barycentric 4-View Orthogonal Toon Renderer.
+"""CelestiaDSL Desafío 16 — Zero-Dependency Smooth Toon 4-View & UV Atlas Renderer.
 
 Uses pure Python stdlib (`struct`, `json`, `math`, `zlib`) with exact barycentric
-triangle rasterization, per-pixel Z-buffer interpolation, and silhouette outlines.
+triangle rasterization, per-pixel interpolated normal Phong toon shading,
+subtle COLOR_0 AO modulation, silhouette outlines, and a 1024x1024 UV Atlas
+inspection sheet (`--uv-atlas`).
 """
 
 from __future__ import annotations
@@ -13,6 +15,50 @@ import math
 import struct
 import zlib
 from pathlib import Path
+
+_COMP_STRUCT = {
+    5120: ("b", 1),
+    5121: ("B", 1),
+    5122: ("h", 2),
+    5123: ("H", 2),
+    5125: ("I", 4),
+    5126: ("f", 4),
+}
+
+_TYPE_COUNT = {
+    "SCALAR": 1,
+    "VEC2": 2,
+    "VEC3": 3,
+    "VEC4": 4,
+}
+
+
+def _lin_to_u8(c: float) -> int:
+    c = 0.0 if c < 0.0 else (1.0 if c > 1.0 else c)
+    s = c * 12.92 if c <= 0.0031308 else 1.055 * (c ** (1.0 / 2.4)) - 0.055
+    return max(0, min(255, int(s * 255.0 + 0.5)))
+
+
+# Fast 4096-entry linear->sRGB lookup table for smooth per-pixel toon blending
+_LUT_MAX = 4095
+_LIN_TO_U8_LUT = [_lin_to_u8(i / _LUT_MAX) for i in range(_LUT_MAX + 1)]
+
+
+def _lin_to_u8_fast(c: float) -> int:
+    if c <= 0.0:
+        return 0
+    if c >= 1.0:
+        return 255
+    return _LIN_TO_U8_LUT[int(c * _LUT_MAX + 0.5)]
+
+
+def _smoothstep(e0: float, e1: float, x: float) -> float:
+    t = (x - e0) / (e1 - e0)
+    if t <= 0.0:
+        return 0.0
+    if t >= 1.0:
+        return 1.0
+    return t * t * (3.0 - 2.0 * t)
 
 
 def _write_png_rgb(path: Path, width: int, height: int, rgb_bytes: bytearray) -> None:
@@ -31,20 +77,38 @@ def _write_png_rgb(path: Path, width: int, height: int, rgb_bytes: bytearray) ->
     path.write_bytes(png)
 
 
-def _lin_to_u8(c: float) -> int:
-    c = 0.0 if c < 0.0 else (1.0 if c > 1.0 else c)
-    s = c * 12.92 if c <= 0.0031308 else 1.055 * (c ** (1.0 / 2.4)) - 0.055
-    return max(0, min(255, int(s * 255.0 + 0.5)))
+def _read_flat_accessor(gltf: dict, bin_data: bytes, acc_idx: int) -> tuple[tuple, dict, int]:
+    acc = gltf["accessors"][acc_idx]
+    comp_fmt, comp_size = _COMP_STRUCT[acc["componentType"]]
+    num_comps = _TYPE_COUNT[acc["type"]]
+    count = acc["count"]
+    bv = gltf["bufferViews"][acc["bufferView"]]
+    base_off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+    elem_size = comp_size * num_comps
+    stride = bv.get("byteStride") or elem_size
+    if stride == elem_size:
+        flat = struct.unpack_from(f"<{count * num_comps}{comp_fmt}", bin_data, base_off)
+    else:
+        fmt = f"<{num_comps}{comp_fmt}"
+        tmp = []
+        for i in range(count):
+            tmp.extend(struct.unpack_from(fmt, bin_data, base_off + i * stride))
+        flat = tuple(tmp)
+    return flat, acc, num_comps
 
 
-def _load_prims(path: Path, bald_pass: bool = False, hair_only: bool = False):
+def _load_glb(path: Path) -> tuple[dict, bytes]:
     data = path.read_bytes()
     magic, ver, _ = struct.unpack_from("<III", data, 0)
     assert magic == 0x46546C67 and ver == 2, "Invalid GLB/VRM"
     jlen, _ = struct.unpack_from("<II", data, 12)
     gltf = json.loads(data[20 : 20 + jlen].decode("utf-8"))
     bin_data = data[20 + jlen + 8 :]
+    return gltf, bin_data
 
+
+def _load_prims(path: Path, bald_pass: bool = False, hair_only: bool = False):
+    gltf, bin_data = _load_glb(path)
     prims = []
     for p in gltf["meshes"][0]["primitives"]:
         mat = gltf["materials"][p["material"]]
@@ -54,38 +118,88 @@ def _load_prims(path: Path, bald_pass: bool = False, hair_only: bool = False):
             continue
         if hair_only and not is_hair:
             continue
-        ap = gltf["accessors"][p["attributes"]["POSITION"]]
-        an = gltf["accessors"][p["attributes"]["NORMAL"]]
-        ai = gltf["accessors"][p["indices"]]
-        bp = gltf["bufferViews"][ap["bufferView"]]
-        bn = gltf["bufferViews"][an["bufferView"]]
-        bi = gltf["bufferViews"][ai["bufferView"]]
+        attrs = p["attributes"]
+        pos, ap, _ = _read_flat_accessor(gltf, bin_data, attrs["POSITION"])
+        nrm, _, _ = _read_flat_accessor(gltf, bin_data, attrs["NORMAL"])
+        idx, _, _ = _read_flat_accessor(gltf, bin_data, p["indices"])
 
-        pos = struct.unpack_from(f"<{ap['count'] * 3}f", bin_data, bp["byteOffset"])
-        nrm = struct.unpack_from(f"<{an['count'] * 3}f", bin_data, bn["byteOffset"])
-        idx = struct.unpack_from(f"<{ai['count']}I", bin_data, bi["byteOffset"])
+        ao = None
+        if "COLOR_0" in attrs:
+            col_flat, col_acc, col_nc = _read_flat_accessor(gltf, bin_data, attrs["COLOR_0"])
+            ctype = col_acc["componentType"]
+            if ctype == 5123:
+                inv = 1.0 / 65535.0
+            elif ctype == 5121:
+                inv = 1.0 / 255.0
+            else:
+                inv = 1.0
+            vc = col_acc["count"]
+            ao = [max(0.0, min(1.0, col_flat[i * col_nc] * inv)) for i in range(vc)]
+
         base = mat["pbrMetallicRoughness"]["baseColorFactor"][:3]
         mtoon = mat.get("extensions", {}).get("VRMC_materials_mtoon")
         shade = mtoon["shadeColorFactor"][:3] if mtoon else [c * 0.65 for c in base]
+        lit_lin = (float(base[0]), float(base[1]), float(base[2]))
+        shd_lin = (float(shade[0]), float(shade[1]), float(shade[2]))
         lit_rgb = (_lin_to_u8(base[0]), _lin_to_u8(base[1]), _lin_to_u8(base[2]))
-        shd_rgb = (_lin_to_u8(shade[0]), _lin_to_u8(shade[1]), _lin_to_u8(shade[2]))
-        prims.append((mname, pos, nrm, idx, lit_rgb, shd_rgb))
+        mn = ap.get("min")
+        mx = ap.get("max")
+        prims.append((mname, pos, nrm, idx, ao, lit_lin, shd_lin, lit_rgb, mn, mx))
     return prims
+
+
+def _scene_bounds(prims) -> tuple[float, float]:
+    min_y = 1e9
+    max_y = -1e9
+    for _, pos, _, _, _, _, _, _, mn, mx in prims:
+        if mn and mx:
+            if mn[1] < min_y:
+                min_y = mn[1]
+            if mx[1] > max_y:
+                max_y = mx[1]
+        else:
+            for i in range(1, len(pos), 3):
+                y = pos[i]
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+    if min_y > max_y:
+        return 0.0, 1.68
+    return min_y, max_y
 
 
 def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy: float, y_focus: float,
                   sheet: bytearray, sheet_w: int, ox: int, oy: int) -> None:
     rad = math.radians(yaw_deg)
     ca, sa = math.cos(rad), math.sin(rad)
+    # Normalized key light direction in view space
     lx, ly, lz = 0.35, 0.42, 0.84
+    ll = math.sqrt(lx * lx + ly * ly + lz * lz)
+    lx /= ll
+    ly /= ll
+    lz /= ll
+
     zbuf = [-1e9] * (size * size)
     mask = bytearray(size * size)
+    lut = _LIN_TO_U8_LUT
+    lut_max = _LUT_MAX
+    smoothstep = _smoothstep
+    sqrt = math.sqrt
 
-    for mname, pos, nrm, idx, lit_rgb, shd_rgb in prims:
-        always_lit = mname.startswith("Face_Eye") or mname == "Face_Mouth"
+    for mname, pos, nrm, idx, ao_arr, lit_lin, shd_lin, lit_rgb, _, _ in prims:
+        clean_name = mname[4:] if mname.startswith("Mat_") else mname
+        always_lit = clean_name.startswith("Face_Eye") or clean_name == "Face_Mouth"
+        lr, lg, lb = lit_lin
+        sr, sg, sb = shd_lin
+        dr, dg, db = lr - sr, lg - sg, lb - sb
+        ar_u8, ag_u8, ab_u8 = lit_rgb
+        has_ao = ao_arr is not None
         ic = len(idx)
+
         for t in range(0, ic, 3):
-            a, b, c = idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3
+            ia, ib, icv = idx[t], idx[t + 1], idx[t + 2]
+            a, b, c = ia * 3, ib * 3, icv * 3
             ax, ay, az = pos[a], pos[a + 1], pos[a + 2]
             bx, by, bz = pos[b], pos[b + 1], pos[b + 2]
             cxp, cyp, czp = pos[c], pos[c + 1], pos[c + 2]
@@ -113,40 +227,81 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
             if minx > maxx or miny > maxy:
                 continue
 
-            if always_lit:
-                r, g, bl = lit_rgb
-            else:
-                nx = (nrm[a] + nrm[b] + nrm[c]) * 0.3333333
-                ny = (nrm[a + 1] + nrm[b + 1] + nrm[c + 1]) * 0.3333333
-                nz = (nrm[a + 2] + nrm[b + 2] + nrm[c + 2]) * 0.3333333
-                rnx = nx * ca + nz * sa
-                rnz = -nx * sa + nz * ca
-                r, g, bl = lit_rgb if (rnx * lx + ny * ly + rnz * lz) > 0.05 else shd_rgb
+            # Precompute barycentric step increments
+            dw0_dx = (y1 - y2) * inv_area
+            dw1_dx = (y2 - y0) * inv_area
+            px0f = minx + 0.5
+
+            if not always_lit:
+                n0x, n0y, n0z = nrm[a], nrm[a + 1], nrm[a + 2]
+                n1x, n1y, n1z = nrm[b], nrm[b + 1], nrm[b + 2]
+                n2x, n2y, n2z = nrm[c], nrm[c + 1], nrm[c + 2]
+
+                rn0x = n0x * ca + n0z * sa
+                rn0z = -n0x * sa + n0z * ca
+                rn1x = n1x * ca + n1z * sa
+                rn1z = -n1x * sa + n1z * ca
+                rn2x = n2x * ca + n2z * sa
+                rn2z = -n2x * sa + n2z * ca
+
+                if has_ao:
+                    ao0, ao1, ao2 = ao_arr[ia], ao_arr[ib], ao_arr[icv]
+                else:
+                    ao0 = ao1 = ao2 = 1.0
 
             for py in range(miny, maxy + 1):
                 pyf = py + 0.5
+                w0 = ((x1 - px0f) * (y2 - pyf) - (x2 - px0f) * (y1 - pyf)) * inv_area
+                w1 = ((x2 - px0f) * (y0 - pyf) - (x0 - px0f) * (y2 - pyf)) * inv_area
                 zrow = py * size
                 srow = ((oy + py) * sheet_w + ox) * 3
+
                 for px in range(minx, maxx + 1):
-                    pxf = px + 0.5
-                    w0 = ((x1 - pxf) * (y2 - pyf) - (x2 - pxf) * (y1 - pyf)) * inv_area
-                    if w0 < 0.0:
-                        continue
-                    w1 = ((x2 - pxf) * (y0 - pyf) - (x0 - pxf) * (y2 - pyf)) * inv_area
-                    if w1 < 0.0:
-                        continue
-                    w2 = 1.0 - w0 - w1
-                    if w2 < 0.0:
-                        continue
-                    zval = w0 * raz + w1 * rbz + w2 * rcz
-                    zi = zrow + px
-                    if zval > zbuf[zi]:
-                        zbuf[zi] = zval
-                        mask[zi] = 1
-                        si = srow + px * 3
-                        sheet[si] = r
-                        sheet[si + 1] = g
-                        sheet[si + 2] = bl
+                    if w0 >= -1e-6 and w1 >= -1e-6:
+                        w2 = 1.0 - w0 - w1
+                        if w2 >= -1e-6:
+                            zval = w0 * raz + w1 * rbz + w2 * rcz
+                            zi = zrow + px
+                            if zval > zbuf[zi]:
+                                zbuf[zi] = zval
+                                mask[zi] = 1
+                                si = srow + px * 3
+                                if always_lit:
+                                    sheet[si] = ar_u8
+                                    sheet[si + 1] = ag_u8
+                                    sheet[si + 2] = ab_u8
+                                else:
+                                    # Per-pixel barycentric normal interpolation (Phong toon)
+                                    nx = w0 * rn0x + w1 * rn1x + w2 * rn2x
+                                    ny = w0 * n0y + w1 * n1y + w2 * n2y
+                                    nz = w0 * rn0z + w1 * rn1z + w2 * rn2z
+                                    inv_nl = 1.0 / sqrt(nx * nx + ny * ny + nz * nz + 1e-12)
+                                    ndotl = (nx * lx + ny * ly + nz * lz) * inv_nl
+
+                                    # Soft-edged cel terminator + gentle lit curvature lift
+                                    toon = smoothstep(-0.02, 0.14, ndotl)
+                                    cr = sr + dr * toon
+                                    cg = sg + dg * toon
+                                    cb = sb + db * toon
+                                    if ndotl > 0.14:
+                                        lift = 1.0 + 0.06 * (ndotl - 0.14)
+                                        cr *= lift
+                                        cg *= lift
+                                        cb *= lift
+
+                                    # Subtle COLOR_0 AO modulation (R channel)
+                                    if has_ao:
+                                        ao = w0 * ao0 + w1 * ao1 + w2 * ao2
+                                        ao_mod = 0.72 + 0.28 * ao
+                                        cr *= ao_mod
+                                        cg *= ao_mod
+                                        cb *= ao_mod
+
+                                    sheet[si] = 0 if cr <= 0.0 else (255 if cr >= 1.0 else lut[int(cr * lut_max + 0.5)])
+                                    sheet[si + 1] = 0 if cg <= 0.0 else (255 if cg >= 1.0 else lut[int(cg * lut_max + 0.5)])
+                                    sheet[si + 2] = 0 if cb <= 0.0 else (255 if cb >= 1.0 else lut[int(cb * lut_max + 0.5)])
+                    w0 += dw0_dx
+                    w1 += dw1_dx
 
     # Clean 1px anime silhouette outline around foreground mask
     for py in range(1, size - 1):
@@ -163,11 +318,14 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
 
 def render_turnaround(in_path: Path, out_png: Path, tile_size: int = 320, bald_pass: bool = False, hair_only: bool = False) -> Path:
     prims = _load_prims(in_path, bald_pass=bald_pass, hair_only=hair_only)
+    min_y, max_y = _scene_bounds(prims)
+    span = max(1.78, (max_y - min_y) * 1.08)
+    y_focus = 0.86 if max_y <= 1.72 else 0.5 * (min_y + max_y)
     w, h = tile_size * 2, tile_size * 2
     sheet = bytearray([232] * (w * h * 3))
-    scale = (tile_size * 0.90) / 1.78
+    scale = (tile_size * 0.90) / span
     for i, yaw in enumerate((0.0, 90.0, -90.0, 180.0)):
-        _raster_scene(prims, yaw, tile_size, scale, tile_size * 0.5, tile_size * 0.5, 0.86,
+        _raster_scene(prims, yaw, tile_size, scale, tile_size * 0.5, tile_size * 0.5, y_focus,
                       sheet, w, (i % 2) * tile_size, (i // 2) * tile_size)
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
@@ -175,18 +333,273 @@ def render_turnaround(in_path: Path, out_png: Path, tile_size: int = 320, bald_p
 
 def render_face_closeup(in_path: Path, out_png: Path, size: int = 384) -> Path:
     prims = _load_prims(in_path)
+    y_focus = 1.545
+    scale = size / 0.34
+    head_prim = next((p for p in prims if p[0] == "Mat_Head_AnimeFace" and p[8] and p[9]), None)
+    if head_prim:
+        mn, mx = head_prim[8], head_prim[9]
+        hh = mx[1] - mn[1]
+        y_focus = 0.5 * (mn[1] + mx[1]) - hh * 0.04
+        scale = size / max(0.30, hh * 1.45)
+    else:
+        _, max_y = _scene_bounds(prims)
+        if max_y > 0.2:
+            y_focus = max_y * 0.92
+            scale = size / (max_y * 0.24)
     sheet = bytearray([232] * (size * size * 3))
-    _raster_scene(prims, 0.0, size, size / 0.34, size * 0.5, size * 0.54, 1.545, sheet, size, 0, 0)
+    _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0)
+    _write_png_rgb(out_png, size, size, sheet)
+    return out_png
+
+
+# Compact 3x5 bitmap font for UV tile labels (zero-dependency)
+_FONT_3X5: dict[str, tuple[str, ...]] = {
+    "A": ("010", "101", "111", "101", "101"),
+    "B": ("110", "101", "110", "101", "110"),
+    "C": ("011", "100", "100", "100", "011"),
+    "D": ("110", "101", "101", "101", "110"),
+    "E": ("111", "100", "110", "100", "111"),
+    "F": ("111", "100", "110", "100", "100"),
+    "G": ("011", "100", "101", "101", "011"),
+    "H": ("101", "101", "111", "101", "101"),
+    "I": ("111", "010", "010", "010", "111"),
+    "J": ("001", "001", "001", "101", "010"),
+    "K": ("101", "101", "110", "101", "101"),
+    "L": ("100", "100", "100", "100", "111"),
+    "M": ("101", "111", "101", "101", "101"),
+    "N": ("110", "101", "101", "101", "101"),
+    "O": ("010", "101", "101", "101", "010"),
+    "P": ("110", "101", "110", "100", "100"),
+    "Q": ("010", "101", "101", "111", "001"),
+    "R": ("110", "101", "110", "101", "101"),
+    "S": ("011", "100", "010", "001", "110"),
+    "T": ("111", "010", "010", "010", "010"),
+    "U": ("101", "101", "101", "101", "111"),
+    "V": ("101", "101", "101", "101", "010"),
+    "W": ("101", "101", "101", "111", "101"),
+    "X": ("101", "101", "010", "101", "101"),
+    "Y": ("101", "101", "010", "010", "010"),
+    "Z": ("111", "001", "010", "100", "111"),
+    "0": ("111", "101", "101", "101", "111"),
+    "1": ("010", "110", "010", "010", "111"),
+    "2": ("111", "001", "111", "100", "111"),
+    "3": ("111", "001", "111", "001", "111"),
+    "4": ("101", "101", "111", "001", "001"),
+    "5": ("111", "100", "111", "001", "111"),
+    "6": ("111", "100", "111", "101", "111"),
+    "7": ("111", "001", "001", "010", "010"),
+    "8": ("111", "101", "111", "101", "111"),
+    "9": ("111", "101", "111", "001", "111"),
+    "_": ("000", "000", "000", "000", "111"),
+}
+
+
+def _boost_tint(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Lift very dark material colors so UV edges stay clearly visible on #181A22."""
+    r, g, b = rgb
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    if lum < 95.0:
+        lift = 0.42 if lum < 40.0 else 0.28
+        r = int(r + (235 - r) * lift)
+        g = int(g + (235 - g) * lift)
+        b = int(b + (245 - b) * lift)
+    return (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)))
+
+
+def _blend_px(buf: bytearray, size: int, x: int, y: int, r: int, g: int, b: int, alpha: float) -> None:
+    if x < 0 or x >= size or y < 0 or y >= size:
+        return
+    i = (y * size + x) * 3
+    inv = 1.0 - alpha
+    buf[i] = int(buf[i] * inv + r * alpha + 0.5)
+    buf[i + 1] = int(buf[i + 1] * inv + g * alpha + 0.5)
+    buf[i + 2] = int(buf[i + 2] * inv + b * alpha + 0.5)
+
+
+def _draw_line(buf: bytearray, size: int, x0: int, y0: int, x1: int, y1: int,
+               r: int, g: int, b: int, alpha: float) -> None:
+    dx = abs(x1 - x0)
+    dy = -abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx + dy
+    inv = 1.0 - alpha
+    ra, ga, ba = r * alpha, g * alpha, b * alpha
+    while True:
+        if 0 <= x0 < size and 0 <= y0 < size:
+            i = (y0 * size + x0) * 3
+            buf[i] = int(buf[i] * inv + ra + 0.5)
+            buf[i + 1] = int(buf[i + 1] * inv + ga + 0.5)
+            buf[i + 2] = int(buf[i + 2] * inv + ba + 0.5)
+        if x0 == x1 and y0 == y1:
+            break
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def _draw_label(buf: bytearray, size: int, x: int, y: int, text: str, fg: tuple[int, int, int]) -> None:
+    text = text.upper()
+    pw = len(text) * 4 + 3
+    ph = 7
+    for py in range(y, min(size, y + ph)):
+        for px in range(x, min(size, x + pw)):
+            _blend_px(buf, size, px, py, 16, 18, 26, 0.82)
+    cx = x + 2
+    for ch in text:
+        glyph = _FONT_3X5.get(ch)
+        if glyph:
+            for gy, row in enumerate(glyph):
+                for gx, bit in enumerate(row):
+                    if bit == "1":
+                        px, py = cx + gx, y + 1 + gy
+                        if 0 <= px < size and 0 <= py < size:
+                            i = (py * size + px) * 3
+                            buf[i] = fg[0]
+                            buf[i + 1] = fg[1]
+                            buf[i + 2] = fg[2]
+        cx += 4
+
+
+def render_uv_atlas(in_path: Path, out_png: Path, size: int = 1024) -> Path:
+    """Render a 1024x1024 dark-slate (#181A22) UV Atlas Inspection Sheet."""
+    gltf, bin_data = _load_glb(in_path)
+    bg = (24, 26, 34)  # #181A22
+    sheet = bytearray(bg * (size * size))
+
+    pad = 8
+    span = size - 1 - pad * 2
+
+    # Subtle background grid over [0, 1]^2 UV domain
+    for step in range(17):
+        gx = int(round(pad + span * (step / 16.0)))
+        gy = int(round(pad + span * (step / 16.0)))
+        major = (step % 4 == 0)
+        gc = (46, 52, 70) if major else (34, 38, 52)
+        if step == 0 or step == 16:
+            gc = (78, 86, 110)
+        for p in range(pad, size - pad):
+            si_v = (p * size + gx) * 3
+            sheet[si_v] = gc[0]
+            sheet[si_v + 1] = gc[1]
+            sheet[si_v + 2] = gc[2]
+            si_h = (gy * size + p) * 3
+            sheet[si_h] = gc[0]
+            sheet[si_h + 1] = gc[1]
+            sheet[si_h + 2] = gc[2]
+
+    tiles = []
+    for p in gltf["meshes"][0]["primitives"]:
+        attrs = p["attributes"]
+        if "TEXCOORD_0" not in attrs:
+            continue
+        mat = gltf["materials"][p["material"]]
+        mname = mat["name"]
+        base = mat["pbrMetallicRoughness"]["baseColorFactor"][:3]
+        raw_rgb = (_lin_to_u8(base[0]), _lin_to_u8(base[1]), _lin_to_u8(base[2]))
+        tint = _boost_tint(raw_rgb)
+        uvs, _, _ = _read_flat_accessor(gltf, bin_data, attrs["TEXCOORD_0"])
+        idx, _, _ = _read_flat_accessor(gltf, bin_data, p["indices"])
+        vc = len(uvs) // 2
+        if vc == 0:
+            continue
+        umin = vmin = 1e9
+        umax = vmax = -1e9
+        for i in range(vc):
+            u, v = uvs[i * 2], uvs[i * 2 + 1]
+            if u < umin:
+                umin = u
+            if u > umax:
+                umax = u
+            if v < vmin:
+                vmin = v
+            if v > vmax:
+                vmax = v
+        tiles.append((mname, tint, uvs, idx, (umin, umax, vmin, vmax)))
+
+    # Detect any pairwise overlapping tile bounding boxes to flag in red
+    overlapped = [False] * len(tiles)
+    for i in range(len(tiles)):
+        a = tiles[i][4]
+        for j in range(i + 1, len(tiles)):
+            b = tiles[j][4]
+            if a[0] < b[1] and b[0] < a[1] and a[2] < b[3] and b[2] < a[3]:
+                overlapped[i] = True
+                overlapped[j] = True
+
+    # Subtle tile interior fill
+    for _, tint, _, _, (umin, umax, vmin, vmax) in tiles:
+        x0 = max(0, int(round(pad + umin * span)))
+        x1 = min(size - 1, int(round(pad + umax * span)))
+        y0 = max(0, int(round(pad + vmin * span)))
+        y1 = min(size - 1, int(round(pad + vmax * span)))
+        tr, tg, tb = tint
+        for py in range(y0, y1 + 1):
+            row_off = py * size
+            for px in range(x0, x1 + 1):
+                si = (row_off + px) * 3
+                sheet[si] = int(sheet[si] * 0.90 + tr * 0.10 + 0.5)
+                sheet[si + 1] = int(sheet[si + 1] * 0.90 + tg * 0.10 + 0.5)
+                sheet[si + 2] = int(sheet[si + 2] * 0.90 + tb * 0.10 + 0.5)
+
+    # Wireframe UV edges (deduplicated per primitive)
+    for _, tint, uvs, idx, _ in tiles:
+        tr, tg, tb = tint
+        seen: set[tuple[int, int]] = set()
+        ic = len(idx)
+        for t in range(0, ic, 3):
+            a, b, c = idx[t], idx[t + 1], idx[t + 2]
+            for u, v in ((a, b), (b, c), (c, a)):
+                key = (u, v) if u < v else (v, u)
+                if key in seen:
+                    continue
+                seen.add(key)
+                px0 = int(round(pad + uvs[u * 2] * span))
+                py0 = int(round(pad + uvs[u * 2 + 1] * span))
+                px1 = int(round(pad + uvs[v * 2] * span))
+                py1 = int(round(pad + uvs[v * 2 + 1] * span))
+                _draw_line(sheet, size, px0, py0, px1, py1, tr, tg, tb, 0.72)
+
+    # Crisp 1px tile bounding box borders + readable submesh labels
+    for i, (mname, tint, _, _, (umin, umax, vmin, vmax)) in enumerate(tiles):
+        x0 = max(0, int(round(pad + umin * span)))
+        x1 = min(size - 1, int(round(pad + umax * span)))
+        y0 = max(0, int(round(pad + vmin * span)))
+        y1 = min(size - 1, int(round(pad + vmax * span)))
+        if overlapped[i]:
+            br, bgc, bb = (255, 59, 78)
+        else:
+            br = min(255, int(tint[0] * 0.75 + 64))
+            bgc = min(255, int(tint[1] * 0.75 + 64))
+            bb = min(255, int(tint[2] * 0.75 + 64))
+        _draw_line(sheet, size, x0, y0, x1, y0, br, bgc, bb, 0.95)
+        _draw_line(sheet, size, x0, y1, x1, y1, br, bgc, bb, 0.95)
+        _draw_line(sheet, size, x0, y0, x0, y1, br, bgc, bb, 0.95)
+        _draw_line(sheet, size, x1, y0, x1, y1, br, bgc, bb, 0.95)
+
+        bw = x1 - x0
+        bh = y1 - y0
+        if bw >= 36 and bh >= 14:
+            short = mname[4:] if mname.startswith("Mat_") else mname
+            max_chars = max(1, (bw - 8) // 4)
+            label = short[:max_chars]
+            _draw_label(sheet, size, x0 + 2, y0 + 2, label, (br, bgc, bb))
+
     _write_png_rgb(out_png, size, size, sheet)
     return out_png
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="CelestiaDSL barycentric 4-view orthogonal turnaround renderer")
+    ap = argparse.ArgumentParser(description="CelestiaDSL smooth barycentric 4-view turnaround & UV atlas renderer")
     ap.add_argument("input", type=Path)
     ap.add_argument("-o", "--out", type=Path, required=True)
     ap.add_argument("--size", type=int, default=320)
     ap.add_argument("--closeup", type=Path, default=None, help="Optional face close-up PNG output")
+    ap.add_argument("--uv-atlas", type=Path, default=None, help="Optional 1024x1024 UV atlas inspection sheet PNG")
     ap.add_argument("--bald-pass", action="store_true")
     ap.add_argument("--hair-only-pass", action="store_true")
     args = ap.parse_args()
@@ -195,6 +608,9 @@ def main() -> None:
     if args.closeup:
         render_face_closeup(args.input, args.closeup, size=384)
         print(f"[CELESTIA CLOSEUP OK] Rendered face close-up -> {args.closeup}")
+    if args.uv_atlas:
+        render_uv_atlas(args.input, args.uv_atlas, size=1024)
+        print(f"[CELESTIA UV ATLAS OK] Rendered 1024x1024 UV sheet -> {args.uv_atlas}")
 
 
 if __name__ == "__main__":
