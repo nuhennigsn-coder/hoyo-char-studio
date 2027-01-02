@@ -2509,7 +2509,8 @@ static void eval_anime_head(float H, float u_az, float v_el, float off_m, Vec3* 
     Vec3 geo_n = v3_norm(v3(cphi * sth, sphi * 0.88f, cphi * cth + 0.10f * front));
     Vec3 front_sdf_n = v3_norm(v3(0.30f * sth, 0.22f * sphi, 1.0f));
     float front_mask = smoothstepf(0.08f, 0.62f, cth) * (1.0f - smoothstepf(0.38f, 0.82f, fabsf(sphi)));
-    float blend = 0.72f * front_mask;
+    float nose_keep = 1.0f - 0.65f * gaussf(sth, 0.0f, 0.055f) * gaussf(sphi, -0.16f, 0.075f);
+    float blend = 0.72f * front_mask * nose_keep;
     Vec3 n = v3_norm(v3_add(v3_scale(geo_n, 1.0f - blend), v3_scale(front_sdf_n, blend)));
     *out_p = v3_add(center, v3_add(local, v3_scale(n, off_m)));
     *out_n = n;
@@ -2636,11 +2637,22 @@ static void eval_anime_leg_section(
     *out_rz_b = (ankle + thigh + sub_glute + calf_zb + z_heel) * tuck_s;
 }
 
+static uint32_t find_ir_gold_hex(const SemaCharacterIR* ir) {
+    if (ir) {
+        for (uint32_t i = 0; i < ir->layer_count; i++) {
+            if (ir->layers[i].has_gold_trim && ir->layers[i].trim_color_hex != 0u)
+                return ir->layers[i].trim_color_hex;
+        }
+    }
+    return 0xF4C465u;
+}
+
 static void build_limbwear_only(CelMeshSoA* mesh, const SemaCharacterIR* ir, const ObjBodyProfile* prof) {
     const float H = qlen_to_f32(ir->height_q);
     const bool is_male = archetype_is_male(ir->archetype);
     const uint32_t seg_u = 20;
     const bool use_prof = (prof && prof->active);
+    const uint32_t gold_hex = find_ir_gold_hex(ir);
 
     // --- Draped Bell Puff Sleeves (snug upper bicep cuff -> flared fluted wrist cuff) ---
     if (ir->has_sleeves) {
@@ -2707,12 +2719,55 @@ static void build_limbwear_only(CelMeshSoA* mesh, const SemaCharacterIR* ir, con
                 }
             }
         }
+        // Contiguous Sleeves_GoldTrim submesh (bicep & wrist cuff bands)
+        CelSubMesh* strim = begin_submesh(mesh, "Sleeves_GoldTrim", gold_hex, 0.22f, 0.88f);
+        static const float band_t[2][2] = { {0.00f, 0.04f}, {0.92f, 0.96f} };
+        for (int side = -1; side <= 1; side += 2) {
+            float x0 = (float)side * H * 0.165f;
+            float x1 = (float)side * H * (use_prof ? 0.386f : 0.392f);
+            for (int bi = 0; bi < 2; bi++) {
+                uint32_t tb = strim->vert_count;
+                for (int iv = 0; iv < 2; iv++) {
+                    float t = band_t[bi][iv];
+                    float x = x0 + (x1 - x0) * t;
+                    float y_c = H * 0.785f - H * 0.008f * t - H * 0.020f * powf(t, 1.35f);
+                    float z_c = 0.0f;
+                    float ry = H * (0.022f + 0.010f * sinf(t * (float)M_PI) + 0.015f * powf(t, 1.75f)) + 0.0014f * H;
+                    float rz = ry * 0.94f;
+                    if (use_prof) {
+                        float tx = (fabsf(x) / fmaxf(H, 0.1f) - 0.15f) / 0.27f;
+                        y_c = prof_sample_1d(prof->arm_cy, OBJ_ARM_X, tx) - H * 0.010f * powf(t, 1.4f);
+                        z_c = prof_sample_1d(prof->arm_cz, OBJ_ARM_X, tx);
+                        float base_r = fmaxf(prof_sample_1d(prof->arm_ry, OBJ_ARM_X, tx),
+                                             prof_sample_1d(prof->arm_rz, OBJ_ARM_X, tx));
+                        float puff = base_r + 0.0050f + H * (0.009f * sinf(t * (float)M_PI) + 0.019f * powf(t, 1.9f)) + 0.0014f * H;
+                        ry = puff; rz = puff * 0.94f;
+                    }
+                    float flute_amp = H * 0.0028f * powf(t, 1.4f);
+                    for (uint32_t iu = 0; iu <= seg_u; iu++) {
+                        float u = (float)iu / (float)seg_u;
+                        float th = u * 2.0f * (float)M_PI;
+                        float fl = flute_amp * sinf(6.0f * th);
+                        Vec3 n = v3_norm(v3(0.0f, sinf(th), cosf(th)));
+                        push_vert(mesh, strim, v3(x, y_c + (ry + fl) * sinf(th), z_c + (rz + fl) * cosf(th)), n, u, (float)iv);
+                    }
+                }
+                for (uint32_t iu = 0; iu < seg_u; iu++) {
+                    uint32_t a = tb + iu;
+                    if (side > 0) push_quad(mesh, strim, a, a + 1, a + seg_u + 2, a + seg_u + 1);
+                    else          push_quad(mesh, strim, a, a + seg_u + 1, a + seg_u + 2, a + 1);
+                }
+            }
+        }
     }
 
-    // --- Sculpted Heeled Boots (shared S-curve leg contour + V-notch cuff + arched heel block) ---
+    // --- Sculpted Heeled Boots (shared S-curve leg contour + V-notch cuff + gold cuff trim + arched heel block) ---
     if (ir->has_boots) {
         CelSubMesh* boot = begin_submesh(mesh, "Footwear_HeeledBoots", ir->boots_color_hex, 0.36f, 0.12f);
-        for (int side = -1; side <= 1; side += 2) {
+        float top_y_s[2] = {0,0}, top_cx_s[2] = {0,0}, top_cz_s[2] = {0,0};
+        float top_rx_s[2] = {0,0}, top_rzf_s[2] = {0,0}, top_rzb_s[2] = {0,0};
+        for (int si = 0; si < 2; si++) {
+            int side = (si == 0) ? -1 : 1;
             uint32_t base = boot->vert_count;
             float top_y = 0.0f, top_cx = 0.0f, top_cz = 0.0f, top_rx = 0.0f, top_rzf = 0.0f, top_rzb = 0.0f;
             for (uint32_t iv = 0; iv <= 18; iv++) {
@@ -2749,7 +2804,10 @@ static void build_limbwear_only(CelMeshSoA* mesh, const SemaCharacterIR* ir, con
                     float rz = (cth > 0.0f) ? rz_f : rz_b;
                     float y_mod = y + (iv == 18 ? (H * 0.008f * fmaxf(0.0f, cth)) : 0.0f);
                     Vec3 n = v3_norm(v3(sth / fmaxf(rx, 0.001f), 0.0f, cth / fmaxf(rz, 0.001f)));
-                    push_vert(mesh, boot, v3(cx + rx * sth, y_mod, cz + rz * cth), n, u, t);
+                    uint32_t li = push_vert(mesh, boot, v3(cx + rx * sth, y_mod, cz + rz * cth), n, u, t);
+                    if (y_mod < 0.022f * H) {
+                        mesh->vcol[boot->vert_offset + li][0] = (uint16_t)(0.50f * 65535.0f);
+                    }
                 }
             }
             for (uint32_t iv = 0; iv < 18; iv++) {
@@ -2758,6 +2816,8 @@ static void build_limbwear_only(CelMeshSoA* mesh, const SemaCharacterIR* ir, con
                     push_quad(mesh, boot, a, a + seg_u + 1, a + seg_u + 2, a + 1);
                 }
             }
+            top_y_s[si] = top_y; top_cx_s[si] = top_cx; top_cz_s[si] = top_cz;
+            top_rx_s[si] = top_rx; top_rzf_s[si] = top_rzf; top_rzb_s[si] = top_rzb;
             // Top cuff bevel rim closing gap toward leg
             uint32_t rbase = boot->vert_count;
             float rx_in = fmaxf(0.010f * H, top_rx - 0.0048f * H);
@@ -2794,6 +2854,28 @@ static void build_limbwear_only(CelMeshSoA* mesh, const SemaCharacterIR* ir, con
                     uint32_t a = hbase + iu * 2;
                     push_quad(mesh, boot, a, a + 2, a + 3, a + 1);
                 }
+            }
+        }
+        // Contiguous Footwear_GoldTrim submesh (V-notch gold cuff band around top boot rims)
+        CelSubMesh* btrim = begin_submesh(mesh, "Footwear_GoldTrim", gold_hex, 0.22f, 0.88f);
+        for (int si = 0; si < 2; si++) {
+            uint32_t gbase = btrim->vert_count;
+            for (int iv = 0; iv < 2; iv++) {
+                float dy = (iv == 0) ? (-0.0085f * H) : (0.0010f * H);
+                for (uint32_t iu = 0; iu <= seg_u; iu++) {
+                    float u = (float)iu / (float)seg_u;
+                    float th = u * 2.0f * (float)M_PI;
+                    float sth = sinf(th), cth = cosf(th);
+                    float rzo = ((cth > 0.0f) ? top_rzf_s[si] : top_rzb_s[si]) + 0.0016f * H;
+                    float rxo = top_rx_s[si] + 0.0016f * H;
+                    float y_mod = top_y_s[si] + H * 0.008f * fmaxf(0.0f, cth) + dy;
+                    Vec3 n = v3_norm(v3(sth / fmaxf(rxo, 0.001f), 0.0f, cth / fmaxf(rzo, 0.001f)));
+                    push_vert(mesh, btrim, v3(top_cx_s[si] + rxo * sth, y_mod, top_cz_s[si] + rzo * cth), n, u, (float)iv);
+                }
+            }
+            for (uint32_t iu = 0; iu < seg_u; iu++) {
+                uint32_t a = gbase + iu;
+                push_quad(mesh, btrim, a, a + seg_u + 1, a + seg_u + 2, a + 1);
             }
         }
     }
@@ -2946,7 +3028,8 @@ static void build_limbs_and_limbwear(CelMeshSoA* mesh, const SemaCharacterIR* ir
             float t = (float)iv / 30.0f;
             float y = 0.0f, cx = 0.0f, cz = 0.0f, rx = 0.0f, rz_f = 0.0f, rz_b = 0.0f;
             eval_anime_leg_section(H, is_male, side, t, &y, &cx, &cz, &rx, &rz_f, &rz_b);
-            float squeeze = ir->has_stockings ? (-sq_m * gaussf(t, 0.77f, 0.025f) + (sq_m * 0.65f) * gaussf(t, 0.815f, 0.03f)) : 0.0f;
+            float sq_a = sq_m * 0.55f;
+            float squeeze = ir->has_stockings ? (-sq_a * gaussf(t, 0.77f, 0.025f) + (sq_a * 0.65f) * gaussf(t, 0.815f, 0.03f)) : 0.0f;
             rx += squeeze; rz_f += squeeze; rz_b += squeeze;
             if (iv == 0) { sole_y = y; sole_cx = cx; sole_cz = cz + 0.5f * (rz_f - rz_b); }
             for (uint32_t iu = 0; iu <= seg_u; iu++) {
@@ -3012,7 +3095,7 @@ static void emit_anime_diamond_strand(
         prev_T = T; prev_N = N;
 
         float root_k = root_pinch + (1.0f - root_pinch) * smoothstepf(0.0f, 0.18f, s);
-        float tip_k  = fmaxf(0.06f, powf(fmaxf(0.0f, 1.0f - powf(s, 1.35f)), tip_power));
+        float tip_k  = fmaxf(0.018f, powf(fmaxf(0.0f, 1.0f - powf(s, 1.35f)), tip_power));
         float w = width_base * root_k * tip_k;
         float h = thick_base * root_k * tip_k;
 
@@ -3101,7 +3184,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             }
     }
 
-    // --- 1. Volumetric Fluted Hair Crown (base_cap with lateral fullness & 10 radial flutes) ---
+    // --- 1. Volumetric Fluted Hair Crown (recessed front hairline + tucked nape rim) ---
     CelSubMesh* hair_sub = begin_submesh(mesh, "Hair_StrandField", ir->hair_color_hex, 0.36f, 0.06f);
     float cap_thick = H * (0.011f + 0.016f * qunit_to_f32(ir->cap_volume));
     const uint32_t cu = 40, cv = 18;
@@ -3112,14 +3195,18 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         for (uint32_t iu = 0; iu <= cu; iu++) {
             float u = (float)iu / (float)cu;
             float th = (u - 0.5f) * 2.0f * (float)M_PI;
-            float v_min = 0.34f + 0.25f * fmaxf(0.0f, cosf(th)) - 0.16f * fmaxf(0.0f, -cosf(th));
-            if (use_prof) v_min = fmaxf(v_min, 0.28f + 0.30f * fmaxf(0.0f, cosf(th)) - 0.08f * fmaxf(0.0f, -cosf(th)));
+            float front_k = fmaxf(0.0f, cosf(th));
+            float back_k  = fmaxf(0.0f, -cosf(th));
+            float v_min = 0.30f + 0.36f * front_k - 0.08f * back_k;
+            if (use_prof) v_min = fmaxf(v_min, 0.30f + 0.36f * front_k - 0.06f * back_k);
             float v = v_min + v_raw * (0.985f - v_min);
-            float flute = H * 0.0024f * cosf(10.0f * th) * arch_s;
-            float shell = cap_thick * (1.05f + 0.35f * arch_s) + flute;
+            float flute = H * 0.0022f * cosf(10.0f * th) * arch_s;
+            float front_taper = 1.0f - 0.80f * front_k * (1.0f - smoothstepf(0.0f, 0.32f, v_raw));
+            float nape_tuck   = 1.0f - 0.72f * back_k  * (1.0f - smoothstepf(0.0f, 0.24f, v_raw));
+            float shell = cap_thick * (0.95f + 0.32f * arch_s) * front_taper * nape_tuck + flute * front_taper;
             Vec3 p, n; eval_active_head(prof, H, u, v, shell, &p, &n);
             // Add lush anime lateral hair fullness around temples/parietals
-            p.x += (sinf(th) >= 0.0f ? 1.0f : -1.0f) * H * 0.0055f * fabsf(sinf(th)) * arch_s;
+            p.x += (sinf(th) >= 0.0f ? 1.0f : -1.0f) * H * 0.0052f * fabsf(sinf(th)) * arch_s;
             Vec3 fn = v3_norm(v3_add(n, v3(-0.22f * sinf(10.0f * th) * arch_s * cosf(th), 0.10f * arch_s, 0.22f * sinf(10.0f * th) * arch_s * sinf(th))));
             push_vert(mesh, hair_sub, p, fn, u, v_raw);
         }
@@ -3139,80 +3226,84 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         obj_eh    = (ir->eyes_sharp ? 0.068f : 0.082f) * hh;
     }
 
-    // --- 2. Overlapping Curved Tapered Bangs + 2 Temple-Bridge Strands ---
+    // --- 2. Sweeping Off-Center Layered Bangs + 2 Temple-Bridge Strands ---
     if (ir->has_fringe) {
         uint32_t count = (ir->fringe_strands < 3) ? 3 : ((ir->fringe_strands > 9) ? 9 : ir->fringe_strands);
         Vec3 pts[12], hints[12];
+        const float part_f = -0.24f;
         for (uint32_t s_idx = 0; s_idx < count; s_idx++) {
             float f = (count == 1) ? 0.0f : ((float)s_idx / (float)(count - 1)) * 2.0f - 1.0f;
-            // Subtle asymmetric V-gap length variation like HoYoverse front bangs
-            float asym = 0.008f * sinf((float)s_idx * 1.9f + 0.5f);
-            float arch_len = 0.96f - 0.12f * (1.0f - fabsf(f));
+            float side_part = (f >= part_f) ? 1.0f : -1.0f;
+            float is_sec = (float)(s_idx & 1u);
+            float asym = 0.007f * sinf((float)s_idx * 1.9f + 0.5f);
+            float arch_len = 0.96f - 0.10f * (1.0f - fabsf(f - part_f));
             Vec3 root_p, root_n;
-            eval_active_head(prof, H, 0.5f + f * 0.115f, 0.80f, cap_thick * 0.92f, &root_p, &root_n);
-            float y_end = use_prof ? (obj_eye_y + obj_eh * 1.15f - H * (0.010f * fabsf(f) + asym))
-                                   : (H * ir->fringe_end_y_norm - H * (0.013f * fabsf(f) + asym));
+            eval_active_head(prof, H, 0.5f + f * 0.118f, 0.77f, cap_thick * 1.10f + 0.0025f * H * is_sec, &root_p, &root_n);
+            float y_end = use_prof ? (obj_eye_y + obj_eh * 1.12f - H * (0.010f * fabsf(f) + asym))
+                                   : (H * ir->fringe_end_y_norm - H * (0.012f * fabsf(f) + asym));
             for (uint32_t i = 0; i < 12; i++) {
                 float t = (float)i / 11.0f;
-                Vec3 p = v3(root_p.x * (1.0f + 0.14f * t) - f * H * 0.007f * t * t,
+                float sweep = side_part * H * (0.0055f + 0.005f * fabsf(f - part_f)) * t * t;
+                Vec3 p = v3(root_p.x * (1.0f + 0.12f * t) + sweep,
                             root_p.y - (root_p.y - y_end) * t * arch_len,
-                            root_p.z + H * 0.017f * sinf(t * (float)M_PI * 0.85f) + H * 0.008f * t);
+                            root_p.z + H * 0.021f * sinf(t * (float)M_PI * 0.80f) + H * (0.007f + 0.0025f * is_sec) * t);
                 Vec3 grad; float d = sdf_upper_body_proxy(prof, H, p, &grad);
                 if (d < H * 0.005f) p = v3_add(p, v3_scale(grad, H * 0.005f - d));
                 pts[i] = p; hints[i] = v3_norm(v3(f * 0.35f, 0.18f, 1.0f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.0195f, H * 0.0068f, 0.62f, 0.88f);
+            float bw = is_sec > 0.5f ? (H * 0.0120f) : (H * 0.0155f);
+            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, bw, H * 0.0062f, 0.62f, 1.12f);
         }
         // 2 Temple-Bridge Clumps seamlessly linking bangs to side-locks (zero bald temples!)
         for (int side = -1; side <= 1; side += 2) {
             Vec3 root_p, root_n;
-            eval_active_head(prof, H, 0.5f + (float)side * 0.140f, 0.72f, cap_thick * 0.88f, &root_p, &root_n);
-            float y_end = H * 0.882f;
+            eval_active_head(prof, H, 0.5f + (float)side * 0.142f, 0.72f, cap_thick * 0.96f, &root_p, &root_n);
+            float y_end = H * 0.880f;
             for (uint32_t i = 0; i < 12; i++) {
                 float t = (float)i / 11.0f;
                 Vec3 p = v3(root_p.x + (float)side * H * 0.007f * sinf(t * 2.1f),
                             root_p.y - (root_p.y - y_end) * t,
-                            root_p.z + H * 0.016f * sinf(t * 1.4f));
+                            root_p.z + H * 0.017f * sinf(t * 1.4f));
                 Vec3 grad; float d = sdf_upper_body_proxy(prof, H, p, &grad);
                 if (d < H * 0.005f) p = v3_add(p, v3_scale(grad, H * 0.005f - d));
                 pts[i] = p; hints[i] = v3_norm(v3((float)side * 0.72f, 0.10f, 0.68f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.0180f, H * 0.0065f, 0.68f, 0.82f);
+            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 12, H * 0.0170f, H * 0.0062f, 0.68f, 0.98f);
         }
     }
 
-    // --- 3. 2-Tier Cheek-Framing Side-Locks ---
+    // --- 3. 2-Tier Chin-Cupping Cheek-Framing Side-Locks ---
     if (ir->has_sidelocks) {
         Vec3 pts[14], hints[14];
         for (int side = -1; side <= 1; side += 2) {
             Vec3 root_p, root_n;
-            eval_active_head(prof, H, 0.5f + (float)side * 0.160f, 0.66f, cap_thick * 0.86f, &root_p, &root_n);
+            eval_active_head(prof, H, 0.5f + (float)side * 0.160f, 0.66f, cap_thick * 0.92f, &root_p, &root_n);
             float y_target = H * ir->sidelock_end_y_norm;
-            // Primary jaw-framing lock
+            // Primary jaw-cupping lock curving outward past cheekbone then inward toward chin
             for (uint32_t i = 0; i < 14; i++) {
                 float t = (float)i / 13.0f;
-                float s_wave = H * 0.008f * sinf(t * 2.0f * (float)M_PI);
-                Vec3 p = v3(root_p.x + (float)side * (H * 0.012f * sinf(t * 1.6f) + s_wave * 0.4f - H * 0.008f * t * t),
+                float cup_x = (float)side * (H * 0.012f * sinf(t * 1.45f) - H * 0.016f * sinf(t * (float)M_PI * 0.88f) * smoothstepf(0.28f, 1.0f, t));
+                Vec3 p = v3(root_p.x + cup_x,
                             root_p.y - (root_p.y - y_target) * t,
-                            root_p.z + H * 0.022f * sinf(t * 1.3f));
+                            root_p.z + H * 0.024f * sinf(t * 1.35f) + H * 0.006f * t);
                 Vec3 grad; float d = sdf_upper_body_proxy(prof, H, p, &grad);
                 if (d < H * 0.0055f) p = v3_add(p, v3_scale(grad, H * 0.0055f - d));
                 pts[i] = p; hints[i] = v3_norm(v3((float)side * 0.82f, 0.05f, 0.56f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 14, H * 0.0190f, H * 0.0075f, 0.68f, 0.78f);
+            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 14, H * 0.0185f, H * 0.0072f, 0.68f, 0.92f);
 
-            // Secondary shorter outer feather strand (65% length, slight outward flick)
+            // Secondary shorter outer feather strand (65% length, delicate outward wisp)
             float y_sec = root_p.y - (root_p.y - y_target) * 0.65f;
             for (uint32_t i = 0; i < 14; i++) {
                 float t = (float)i / 13.0f;
-                Vec3 p = v3(root_p.x + (float)side * (H * 0.016f + H * 0.010f * t * t),
+                Vec3 p = v3(root_p.x + (float)side * (H * 0.015f + H * 0.011f * t * t),
                             root_p.y - (root_p.y - y_sec) * t,
-                            root_p.z + H * 0.010f * t - H * 0.008f * t);
+                            root_p.z + H * 0.010f * sinf(t * 1.5f) - H * 0.005f * t);
                 Vec3 grad; float d = sdf_upper_body_proxy(prof, H, p, &grad);
                 if (d < H * 0.006f) p = v3_add(p, v3_scale(grad, H * 0.006f - d));
                 pts[i] = p; hints[i] = v3_norm(v3((float)side * 0.90f, 0.05f, 0.42f));
             }
-            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 14, H * 0.0110f, H * 0.0048f, 0.65f, 0.82f);
+            emit_anime_diamond_strand(mesh, hair_sub, pts, hints, 14, H * 0.0105f, H * 0.0046f, 0.65f, 0.96f);
         }
     }
 
@@ -3379,11 +3470,12 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
         }
     }
 
-    // --- 7. Almond 7-Part Eye Rig + 3-Ring Jewel Iris + 3D Oral Cavity Box + Tapered Mouth ---
+    // --- 7. Annular Almond 7-Part Eye Rig + 3-Ring Jewel Iris + Curved Oral Cavity Box + Tapered Mouth ---
     {
         const uint32_t segs = 24;
-        float ew = use_prof ? obj_ew : (H * 0.0145f);
-        float eh = use_prof ? obj_eh : (H * (ir->eyes_sharp ? 0.0108f : 0.0128f));
+        float ew = use_prof ? obj_ew : (H * 0.0155f);
+        float eh = use_prof ? obj_eh : (H * (ir->eyes_sharp ? 0.0098f : 0.0115f));
+        float iw = ew * 0.70f, ih = eh * 0.94f;
 
         Vec3 eye_p[2], eye_n[2], brow_p[2], brow_n[2], mouth_p, mouth_n;
         for (int idx = 0; idx < 2; idx++) {
@@ -3414,21 +3506,26 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             eval_anime_head(H, 0.5f, 0.275f, H * 0.0026f, &mouth_p, &mouth_n);
         }
 
-        // 7a. Sclera (almond flattened non-spherical shell)
+        // 7a. Open-Aperture Annular Sclera Ring (ZERO white clipping inside concave iris!)
         CelSubMesh* scl = begin_submesh(mesh, "Face_EyeSclera", 0xFDFDFEu, 0.15f, 0.0f);
         for (int idx = 0; idx < 2; idx++) {
             int side = (idx == 0) ? -1 : 1;
             Vec3 ep = eye_p[idx], en = eye_n[idx];
             float slant = ir->eyes_sharp ? ((float)side * 0.0018f * H) : 0.0f;
-            uint32_t sc = push_vert(mesh, scl, ep, en, 0.5f, 0.5f);
+            uint32_t sb = scl->vert_count;
             for (uint32_t i = 0; i <= segs; i++) {
                 float a = (float)i / (float)segs * 2.0f * (float)M_PI;
                 float sa = sinf(a), ca = cosf(a);
-                float y_almond = eh * ((sa >= 0.0f) ? sa : (0.72f * sa));
-                Vec3 p = v3_add(ep, v3(ew * ca, y_almond + slant * ca, -H * 0.0011f * ca * ca));
-                push_vert(mesh, scl, p, en, 0.5f + 0.5f * ca, 0.5f + 0.5f * sa);
+                float y_almond = eh * ((sa >= 0.0f) ? sa : (0.76f * sa));
+                Vec3 p_out = v3_add(ep, v3(ew * ca, y_almond + slant * ca, -H * 0.0011f * ca * ca));
+                Vec3 p_in  = v3_add(ep, v3(iw * 0.95f * ca, ih * 0.95f * sa + eh * 0.04f, -H * 0.0001f));
+                push_vert(mesh, scl, p_in,  en, 0.5f + 0.35f * ca, 0.5f + 0.35f * sa);
+                push_vert(mesh, scl, p_out, en, 0.5f + 0.50f * ca, 0.5f + 0.50f * sa);
             }
-            for (uint32_t i = 0; i < segs; i++) push_tri(mesh, scl, sc, sc + 1 + i, sc + 2 + i);
+            for (uint32_t i = 0; i < segs; i++) {
+                uint32_t a = sb + i * 2;
+                push_quad(mesh, scl, a, a + 1, a + 3, a + 2);
+            }
         }
 
         // 7b. Upper Eyelid Drop-Shadow Crescent (soft cool lavender-taupe)
@@ -3443,9 +3540,9 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 float a = (float)M_PI * (0.10f + 0.80f * t);
                 float sx = (float)side * (ew * 0.96f) * (-cosf(a));
                 float sy_top = eh * 0.96f * sinf(a) + slant * (-cosf(a));
-                float sy_bot = sy_top - eh * (0.26f + 0.16f * sinf(t * (float)M_PI));
-                push_vert(mesh, esh, v3_add(ep, v3(sx, sy_bot, H * 0.00050f)), en, t, 0.0f);
-                push_vert(mesh, esh, v3_add(ep, v3(sx, sy_top, H * 0.00060f)), en, t, 1.0f);
+                float sy_bot = sy_top - eh * (0.24f + 0.14f * sinf(t * (float)M_PI));
+                push_vert(mesh, esh, v3_add(ep, v3(sx, sy_bot, H * 0.00055f)), en, t, 0.0f);
+                push_vert(mesh, esh, v3_add(ep, v3(sx, sy_top, H * 0.00065f)), en, t, 1.0f);
             }
             for (uint32_t i = 0; i < 10; i++) {
                 uint32_t a = sb + i * 2;
@@ -3453,45 +3550,44 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             }
         }
 
-        // 7c. 3-Ring Inverted Concave Jewel Iris Dome (dark limbus/top -> glowing lower crescent)
+        // 7c. Unobstructed 3-Ring Inverted Concave Jewel Iris Dome
         uint32_t iris_top = ir->iris_top_hex ? ir->iris_top_hex : derive_deep_iris_top(ir->iris_color_hex);
         uint32_t iris_mid = blend_rgb_srgb(iris_top, ir->iris_color_hex, 0.62f);
         CelSubMesh* irs = begin_submesh(mesh, "Face_EyeIris", iris_mid, 0.10f, 0.05f);
-        static const float ring_r[4] = { 0.0f, 0.45f, 0.84f, 1.0f };
+        static const float ring_r[4] = { 0.0f, 0.44f, 0.84f, 1.0f };
         for (int idx = 0; idx < 2; idx++) {
-            Vec3 ep = v3_add(eye_p[idx], v3(0.0f, eh * 0.06f, 0.0f));
+            Vec3 ep = v3_add(eye_p[idx], v3(0.0f, eh * 0.04f, 0.0f));
             Vec3 en = eye_n[idx];
-            float iw = ew * 0.58f, ih = eh * 0.84f;
-            uint32_t ic_v = push_vert(mesh, irs, v3_add(ep, v3_scale(en, -H * 0.00055f)), en, 0.5f, 0.5f);
-            mesh->vcol[irs->vert_offset + ic_v][0] = (uint16_t)(0.38f * 65535.0f);
-            mesh->vcol[irs->vert_offset + ic_v][3] = (uint16_t)(0.20f * 65535.0f);
+            uint32_t ic_v = push_vert(mesh, irs, v3_add(ep, v3_scale(en, -H * 0.0011f)), en, 0.5f, 0.5f);
+            mesh->vcol[irs->vert_offset + ic_v][0] = (uint16_t)(0.58f * 65535.0f);
+            mesh->vcol[irs->vert_offset + ic_v][3] = (uint16_t)(0.30f * 65535.0f);
 
             uint32_t ring_base[3];
             for (int r = 1; r <= 3; r++) {
                 ring_base[r - 1] = irs->vert_count;
                 float rk = ring_r[r];
-                float z_sag = -H * 0.00055f + H * 0.00155f * rk * rk;
+                float z_sag = -H * 0.0011f + H * 0.0015f * rk * rk;
                 for (uint32_t i = 0; i <= segs; i++) {
                     float a = (float)i / (float)segs * 2.0f * (float)M_PI;
                     float ca = cosf(a), sa = sinf(a);
                     Vec3 inrm = v3_norm(v3_add(en, v3(-0.32f * ca, -0.32f * sa, 0.0f)));
                     Vec3 vp = v3_add(v3_add(ep, v3_scale(en, z_sag)), v3(iw * rk * ca, ih * rk * sa, 0.0f));
                     uint32_t li = push_vert(mesh, irs, vp, inrm, 0.5f + 0.5f * rk * ca, 0.5f + 0.5f * rk * sa);
-                    float lum = 0.62f;
-                    float spec = 0.35f;
+                    float lum = 0.72f;
+                    float spec = 0.38f;
                     if (r == 3) {
-                        lum = 0.24f; // dark outer limbal ring
-                        spec = 0.10f;
+                        lum = 0.32f; // crisp outer limbal ring
+                        spec = 0.12f;
                     } else if (sa > 0.0f) {
-                        lum = 0.42f - 0.12f * sa; // deep jewel top shadow under lash
+                        lum = 0.52f - 0.10f * sa; // deep jewel top shadow under lash
                         spec = 0.25f;
                     } else {
                         float low = fminf(1.0f, -sa);
-                        lum = 0.72f + 0.28f * low; // glowing lower crescent
-                        spec = (r == 2) ? (0.75f + 0.25f * low) : 0.65f;
+                        lum = 0.78f + 0.22f * low; // luminous lower crescent
+                        spec = (r == 2) ? (0.78f + 0.22f * low) : 0.65f;
                     }
                     uint32_t gi = irs->vert_offset + li;
-                    mesh->vcol[gi][0] = (uint16_t)(fminf(1.0f, fmaxf(0.15f, lum)) * 65535.0f);
+                    mesh->vcol[gi][0] = (uint16_t)(fminf(1.0f, fmaxf(0.18f, lum)) * 65535.0f);
                     mesh->vcol[gi][3] = (uint16_t)(fminf(1.0f, fmaxf(0.0f, spec)) * 65535.0f);
                 }
             }
@@ -3502,13 +3598,14 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             }
         }
 
-        // 7d. Floating Parallax Pupil (smooth 4-point star / crisp diamond / slit / round)
-        CelSubMesh* pup = begin_submesh(mesh, "Face_EyePupil", ir->pupil_color_hex, 0.08f, 0.0f);
+        // 7d. Floating Parallax Pupil (soft jewel-tinted core, smooth 4-point star / diamond / slit / round)
+        uint32_t pup_col = blend_rgb_srgb(ir->pupil_color_hex, iris_top, 0.22f);
+        CelSubMesh* pup = begin_submesh(mesh, "Face_EyePupil", pup_col, 0.08f, 0.0f);
         for (int idx = 0; idx < 2; idx++) {
-            Vec3 ep = v3_add(eye_p[idx], v3(0.0f, eh * 0.06f, 0.0f));
+            Vec3 ep = v3_add(eye_p[idx], v3(0.0f, eh * 0.04f, 0.0f));
             Vec3 en = eye_n[idx];
-            Vec3 pp = v3_add(ep, v3_scale(en, H * 0.0016f));
-            float pw = ew * 0.23f, ph = eh * 0.31f;
+            Vec3 pp = v3_add(ep, v3_scale(en, H * 0.00035f));
+            float pw = ew * 0.24f, ph = eh * 0.35f;
             uint32_t pc = push_vert(mesh, pup, pp, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= segs; i++) {
                 float a = (float)i / (float)segs * 2.0f * (float)M_PI;
@@ -3517,7 +3614,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 if (ir->pupil_kind == PUPIL_DIAMOND) {
                     rk = 0.72f / fmaxf(fabsf(cosf(a)) + fabsf(sinf(a)), 0.55f);
                 } else if (ir->pupil_kind == PUPIL_STAR) {
-                    rk = 0.68f + 0.32f * cosf(4.0f * a);
+                    rk = 0.76f + 0.24f * cosf(4.0f * a);
                 } else if (ir->pupil_kind == PUPIL_SLIT) {
                     xk = pw * 0.44f;
                     yk = ph * 1.25f;
@@ -3527,22 +3624,22 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             for (uint32_t i = 0; i < segs; i++) push_tri(mesh, pup, pc, pc + 1 + i, pc + 2 + i);
         }
 
-        // 7e. Dual White Specular Catchlights (larger jewel upper-outer + lower-inner spark)
+        // 7e. Dual White Specular Catchlights (jewel upper-left oval + lower-right spark)
         CelSubMesh* hlt = begin_submesh(mesh, "Face_EyeHighlight", 0xFFFFFFu, 0.05f, 0.0f);
         for (int idx = 0; idx < 2; idx++) {
-            Vec3 ep = v3_add(eye_p[idx], v3(0.0f, eh * 0.06f, 0.0f));
+            Vec3 ep = v3_add(eye_p[idx], v3(0.0f, eh * 0.04f, 0.0f));
             Vec3 en = eye_n[idx];
-            Vec3 hp = v3_add(ep, v3(-ew * 0.24f, eh * 0.30f, H * 0.0022f));
-            float hr = ew * 0.19f;
+            Vec3 hp = v3_add(ep, v3(-ew * 0.25f, eh * 0.28f, H * 0.0013f));
+            float hr = ew * 0.165f;
             uint32_t hc = push_vert(mesh, hlt, hp, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= 12; i++) {
                 float a = (float)i / 12.0f * 2.0f * (float)M_PI;
-                push_vert(mesh, hlt, v3_add(hp, v3(hr * cosf(a), hr * 0.88f * sinf(a), 0.0f)), en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
+                push_vert(mesh, hlt, v3_add(hp, v3(hr * cosf(a), hr * 0.86f * sinf(a), 0.0f)), en, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
             }
             for (uint32_t i = 0; i < 12; i++) push_tri(mesh, hlt, hc, hc + 1 + i, hc + 2 + i);
 
-            Vec3 hp2 = v3_add(ep, v3(ew * 0.22f, -eh * 0.28f, H * 0.0022f));
-            float hr2 = ew * 0.085f;
+            Vec3 hp2 = v3_add(ep, v3(ew * 0.23f, -eh * 0.28f, H * 0.0013f));
+            float hr2 = ew * 0.080f;
             uint32_t hc2 = push_vert(mesh, hlt, hp2, en, 0.5f, 0.5f);
             for (uint32_t i = 0; i <= 12; i++) {
                 float a = (float)i / 12.0f * 2.0f * (float)M_PI;
@@ -3551,7 +3648,7 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             for (uint32_t i = 0; i < 12; i++) push_tri(mesh, hlt, hc2, hc2 + 1 + i, hc2 + 2 + i);
         }
 
-        // 7f. 3D Sculpted Winged Upper Eyelashes (16 segs, tapered inner -> flared winged outer tip)
+        // 7f. 3D Sculpted Winged Upper Eyelashes + Delicate Lower Outer Lash Accent
         CelSubMesh* lash = begin_submesh(mesh, "Face_Eyelashes", ir->lash_color_hex, 0.35f, 0.0f);
         for (int idx = 0; idx < 2; idx++) {
             int side = (idx == 0) ? -1 : 1;
@@ -3561,24 +3658,40 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
             for (uint32_t i = 0; i <= 16; i++) {
                 float t = (float)i / 16.0f;
                 float a = (float)M_PI * (0.08f + 0.84f * t);
-                float wing = (t > 0.82f) ? ((t - 0.82f) / 0.18f) : 0.0f;
+                float wing = (t > 0.80f) ? ((t - 0.80f) / 0.20f) : 0.0f;
                 float lx = (float)side * (ew * (1.06f + 0.16f * wing)) * (-cosf(a));
                 float ly = eh * 0.96f * sinf(a) + slant * (-cosf(a)) + H * 0.0012f * wing;
-                float thick = H * (0.0012f + 0.0028f * sinf(t * (float)M_PI * 0.78f));
-                push_vert(mesh, lash, v3_add(ep, v3(lx, ly, H * 0.0022f)), en, t, 0.0f);
-                push_vert(mesh, lash, v3_add(ep, v3(lx, ly + thick, H * 0.0026f)), en, t, 1.0f);
+                float thick = H * (0.0012f + 0.0030f * sinf(powf(t, 0.82f) * (float)M_PI * 0.82f));
+                push_vert(mesh, lash, v3_add(ep, v3(lx, ly, H * 0.0018f)), en, t, 0.0f);
+                push_vert(mesh, lash, v3_add(ep, v3(lx, ly + thick, H * 0.0022f)), en, t, 1.0f);
             }
             for (uint32_t i = 0; i < 16; i++) {
                 uint32_t a = lb + i * 2;
                 push_quad(mesh, lash, a, a + 1, a + 3, a + 2);
             }
+            // Delicate 6-segment outer-lower lash accent framing the lower eyelid
+            uint32_t llo = lash->vert_count;
+            for (uint32_t i = 0; i <= 6; i++) {
+                float t = (float)i / 6.0f;
+                float a = (float)M_PI * (1.58f + 0.34f * t);
+                float lx = (float)side * (ew * 1.01f) * cosf(a);
+                float ly = eh * 0.78f * sinf(a) + slant * cosf(a);
+                float lt = H * 0.00058f * (1.0f - 0.55f * (1.0f - t));
+                push_vert(mesh, lash, v3_add(ep, v3(lx, ly - lt, H * 0.0014f)), en, t, 0.0f);
+                push_vert(mesh, lash, v3_add(ep, v3(lx, ly,      H * 0.0015f)), en, t, 1.0f);
+            }
+            for (uint32_t i = 0; i < 6; i++) {
+                uint32_t a = llo + i * 2;
+                push_quad(mesh, lash, a, a + 1, a + 3, a + 2);
+            }
         }
 
-        // 7g. Floating Anime Eyebrows
+        // 7g. Floating Anime Eyebrows + Paper-Thin Futae Double-Eyelid Crease
         CelSubMesh* brow = begin_submesh(mesh, "Face_Eyebrows", ir->hair_shadow_hex, 0.45f, 0.0f);
         for (int idx = 0; idx < 2; idx++) {
             int side = (idx == 0) ? -1 : 1;
             Vec3 bp = brow_p[idx], bn = brow_n[idx];
+            Vec3 ep = eye_p[idx],  en = eye_n[idx];
             float slant = ir->eyes_sharp ? ((float)side * 0.0018f * H) : 0.0f;
             uint32_t bb = brow->vert_count;
             for (uint32_t i = 0; i <= 8; i++) {
@@ -3593,61 +3706,70 @@ static void build_head_and_hair_system(CelMeshSoA* mesh, const SemaCharacterIR* 
                 uint32_t a = bb + i * 2;
                 push_quad(mesh, brow, a, a + 1, a + 3, a + 2);
             }
+            // Paper-thin futae double-eyelid crease line above upper lash arch
+            uint32_t cb = brow->vert_count;
+            for (uint32_t i = 0; i <= 8; i++) {
+                float t = (float)i / 8.0f;
+                float a = (float)M_PI * (0.18f + 0.64f * t);
+                float cx_e = (float)side * (ew * 0.90f) * (-cosf(a));
+                float cy_e = eh * 1.25f * sinf(a) + slant * (-cosf(a)) * 0.6f;
+                float ct = H * 0.00042f * sinf(t * (float)M_PI);
+                push_vert(mesh, brow, v3_add(ep, v3(cx_e, cy_e,      H * 0.0010f)), en, t, 0.0f);
+                push_vert(mesh, brow, v3_add(ep, v3(cx_e, cy_e + ct, H * 0.0011f)), en, t, 1.0f);
+            }
+            for (uint32_t i = 0; i < 8; i++) {
+                uint32_t a = cb + i * 2;
+                push_quad(mesh, brow, a, a + 1, a + 3, a + 2);
+            }
         }
 
-        // 7h. 3D Oral Cavity Box (narrowed to sit safely inside lips at rest; zero HAPPY bleed)
+        // 7h. Curved 12-Column Oral Cavity Pocket (smooth rounded 'aa', tongue gradient via atlas)
         if (ir->has_oral_box) {
             CelSubMesh* cav = begin_submesh(mesh, "Face_OralCavity", 0x3A111Du, 0.85f, 0.0f);
-            float hw = H * 0.0068f, hh = H * 0.0007f, d = H * 0.0020f;
-            float zf = -H * 0.0009f, zb = zf - d;
-            Vec3 p_bl_f = v3_add(mouth_p, v3(-hw, -hh, zf)), p_br_f = v3_add(mouth_p, v3( hw, -hh, zf));
-            Vec3 p_tl_f = v3_add(mouth_p, v3(-hw,  hh, zf)), p_tr_f = v3_add(mouth_p, v3( hw,  hh, zf));
-            Vec3 p_bl_b = v3_add(mouth_p, v3(-hw, -hh, zb)), p_br_b = v3_add(mouth_p, v3( hw, -hh, zb));
-            Vec3 p_tl_b = v3_add(mouth_p, v3(-hw,  hh, zb)), p_tr_b = v3_add(mouth_p, v3( hw,  hh, zb));
-            uint32_t b0 = push_vert(mesh, cav, p_bl_b, v3(0,0,1), 0,0);
-            uint32_t b1 = push_vert(mesh, cav, p_br_b, v3(0,0,1), 1,0);
-            uint32_t b2 = push_vert(mesh, cav, p_tr_b, v3(0,0,1), 1,1);
-            uint32_t b3 = push_vert(mesh, cav, p_tl_b, v3(0,0,1), 0,1);
-            push_quad(mesh, cav, b0, b1, b2, b3);
-            uint32_t fl0 = push_vert(mesh, cav, p_bl_f, v3(0,1,0), 0,0);
-            uint32_t fl1 = push_vert(mesh, cav, p_br_f, v3(0,1,0), 1,0);
-            uint32_t fl2 = push_vert(mesh, cav, p_br_b, v3(0,1,0), 1,1);
-            uint32_t fl3 = push_vert(mesh, cav, p_bl_b, v3(0,1,0), 0,1);
-            push_quad(mesh, cav, fl0, fl1, fl2, fl3);
-            uint32_t c0 = push_vert(mesh, cav, p_tl_b, v3(0,-1,0), 0,0);
-            uint32_t c1 = push_vert(mesh, cav, p_tr_b, v3(0,-1,0), 1,0);
-            uint32_t c2 = push_vert(mesh, cav, p_tr_f, v3(0,-1,0), 1,1);
-            uint32_t c3 = push_vert(mesh, cav, p_tl_f, v3(0,-1,0), 0,1);
-            push_quad(mesh, cav, c0, c1, c2, c3);
-            uint32_t l0 = push_vert(mesh, cav, p_bl_b, v3(1,0,0), 0,0);
-            uint32_t l1 = push_vert(mesh, cav, p_bl_f, v3(1,0,0), 1,0);
-            uint32_t l2 = push_vert(mesh, cav, p_tl_f, v3(1,0,0), 1,1);
-            uint32_t l3 = push_vert(mesh, cav, p_tl_b, v3(1,0,0), 0,1);
-            push_quad(mesh, cav, l0, l1, l2, l3);
-            uint32_t r0 = push_vert(mesh, cav, p_br_f, v3(-1,0,0), 0,0);
-            uint32_t r1 = push_vert(mesh, cav, p_br_b, v3(-1,0,0), 1,0);
-            uint32_t r2 = push_vert(mesh, cav, p_tr_b, v3(-1,0,0), 1,1);
-            uint32_t r3 = push_vert(mesh, cav, p_tr_f, v3(-1,0,0), 0,1);
-            push_quad(mesh, cav, r0, r1, r2, r3);
+            const uint32_t ocols = 12;
+            uint32_t cb_o = cav->vert_count;
+            for (uint32_t iv = 0; iv <= 1; iv++) {
+                float v_uv = (float)iv; // 0 = lower tongue floor, 1 = upper dark palate
+                for (uint32_t i = 0; i <= ocols; i++) {
+                    float t = (float)i / (float)ocols;
+                    float u_m = (t - 0.5f) * 2.0f;
+                    float ck = fmaxf(0.18f, 1.0f - 0.75f * u_m * u_m);
+                    float mx = u_m * H * 0.0074f;
+                    float my = ((iv == 1) ? 0.0007f : -0.0007f) * H * ck + H * 0.0010f * u_m * u_m;
+                    float mz = -H * (0.0010f + 0.0009f * (1.0f - ck));
+                    push_vert(mesh, cav, v3_add(mouth_p, v3(mx, my, mz)), v3(0, 0, 1), t, v_uv);
+                }
+            }
+            for (uint32_t i = 0; i < ocols; i++) {
+                uint32_t a = cb_o + i;
+                push_quad(mesh, cav, a, a + 1, a + ocols + 2, a + ocols + 1);
+            }
 
-            // 7i. Stylized flat U-ribbon teeth (+ optional anime canine fang)
+            // 7i. Curved Upper-Arch U-Ribbon Teeth (NO floating lower bar!) + petite left canine fang
             CelSubMesh* tth = begin_submesh(mesh, "Face_Teeth", 0xFFFDF8u, 0.25f, 0.0f);
-            float tw = H * 0.0056f, th_top = H * 0.0006f, tz = -H * 0.0007f;
-            uint32_t u0 = push_vert(mesh, tth, v3_add(mouth_p, v3(-tw, H * 0.0001f, tz)), v3(0,0,1), 0,0);
-            uint32_t u1 = push_vert(mesh, tth, v3_add(mouth_p, v3( tw, H * 0.0001f, tz)), v3(0,0,1), 1,0);
-            uint32_t u2 = push_vert(mesh, tth, v3_add(mouth_p, v3( tw, H * 0.0001f + th_top, tz)), v3(0,0,1), 1,1);
-            uint32_t u3 = push_vert(mesh, tth, v3_add(mouth_p, v3(-tw, H * 0.0001f + th_top, tz)), v3(0,0,1), 0,1);
-            push_quad(mesh, tth, u0, u1, u2, u3);
-            uint32_t d0 = push_vert(mesh, tth, v3_add(mouth_p, v3(-tw * 0.85f, -H * 0.0001f - th_top * 0.85f, tz)), v3(0,0,1), 0,0);
-            uint32_t d1 = push_vert(mesh, tth, v3_add(mouth_p, v3( tw * 0.85f, -H * 0.0001f - th_top * 0.85f, tz)), v3(0,0,1), 1,0);
-            uint32_t d2 = push_vert(mesh, tth, v3_add(mouth_p, v3( tw * 0.85f, -H * 0.0001f, tz)), v3(0,0,1), 1,1);
-            uint32_t d3 = push_vert(mesh, tth, v3_add(mouth_p, v3(-tw * 0.85f, -H * 0.0001f, tz)), v3(0,0,1), 0,1);
-            push_quad(mesh, tth, d0, d1, d2, d3);
+            const uint32_t tcols = 12;
+            uint32_t tb_u = tth->vert_count;
+            for (uint32_t iv = 0; iv <= 1; iv++) {
+                float v_uv = (float)iv;
+                for (uint32_t i = 0; i <= tcols; i++) {
+                    float t = (float)i / (float)tcols;
+                    float u_m = (t - 0.5f) * 2.0f;
+                    float ck = fmaxf(0.20f, 1.0f - 0.75f * u_m * u_m);
+                    float mx = u_m * H * 0.0062f;
+                    float my = H * 0.0001f + ((iv == 1) ? (H * 0.00065f * ck) : 0.0f) + H * 0.0009f * u_m * u_m;
+                    float mz = -H * (0.00075f + 0.0005f * u_m * u_m);
+                    push_vert(mesh, tth, v3_add(mouth_p, v3(mx, my, mz)), v3(0, 0, 1), t, v_uv);
+                }
+            }
+            for (uint32_t i = 0; i < tcols; i++) {
+                uint32_t a = tb_u + i;
+                push_quad(mesh, tth, a, a + 1, a + tcols + 2, a + tcols + 1);
+            }
             if (ir->has_fang) {
-                float fx = H * 0.0034f, fy_base = H * 0.0003f;
-                uint32_t f0 = push_vert(mesh, tth, v3_add(mouth_p, v3(fx - H * 0.0010f, fy_base, tz + H * 0.0001f)), v3(0,0,1), 0,1);
-                uint32_t f1 = push_vert(mesh, tth, v3_add(mouth_p, v3(fx + H * 0.0010f, fy_base, tz + H * 0.0001f)), v3(0,0,1), 1,1);
-                uint32_t f2 = push_vert(mesh, tth, v3_add(mouth_p, v3(fx, fy_base - H * 0.0008f, tz + H * 0.00015f)), v3(0,0,1), 0.5f, 0);
+                float fx = H * 0.0032f, fy_base = H * 0.00045f, fz = -H * 0.00068f;
+                uint32_t f0 = push_vert(mesh, tth, v3_add(mouth_p, v3(fx - H * 0.00060f, fy_base, fz)), v3(0,0,1), 0.35f, 1.0f);
+                uint32_t f1 = push_vert(mesh, tth, v3_add(mouth_p, v3(fx + H * 0.00060f, fy_base, fz)), v3(0,0,1), 0.65f, 1.0f);
+                uint32_t f2 = push_vert(mesh, tth, v3_add(mouth_p, v3(fx, fy_base - H * 0.00070f, fz + H * 0.00005f)), v3(0,0,1), 0.5f, 0.0f);
                 push_tri(mesh, tth, f0, f2, f1);
             }
         }
@@ -3905,6 +4027,41 @@ static void build_pleated_skirt_mesh(CelMeshSoA* mesh, const SemaCharacterIR* ir
         for (uint32_t iu = 0; iu < cu; iu++) {
             uint32_t a = tb + iu;
             push_quad(mesh, tr, a, a + st, a + st + 1, a + 1);
+        }
+        // Pleat-following metallic gold hem pinstripe ring (s_down = 0.90 .. 0.945)
+        uint32_t hb = tr->vert_count;
+        static const float hem_s[2] = { 0.90f, 0.945f };
+        for (int iv = 0; iv < 2; iv++) {
+            float s_down = hem_s[iv];
+            float y = y_top - (y_top - y_bot) * s_down;
+            float t_hip = fminf(0.35f, fmaxf(0.15f, (y / H - 0.455f) / 0.430f));
+            float hip_pad = H * 0.004f * smoothstepf(0.0f, 0.25f, s_down);
+            float flare_r = H * (0.018f + 0.058f * flare_k) * powf(s_down, 1.10f);
+            float pleat_env = smoothstepf(0.05f, 0.85f, s_down);
+            for (uint32_t iu = 0; iu <= cu; iu++) {
+                float u = (float)iu / (float)cu;
+                Vec3 wp, wn, hp, hn;
+                eval_torso(ir, mesh->obj_prof, u, 0.35f, 0.0f, &wp, &wn);
+                eval_torso(ir, mesh->obj_prof, u, t_hip, 0.0f, &hp, &hn);
+                float th = (u - 0.5f) * 2.0f * (float)M_PI;
+                float sth = sinf(th), cth = cosf(th);
+                float bx = (fabsf(hp.x) > fabsf(wp.x)) ? hp.x : wp.x;
+                float bz = (cth >= 0.0f) ? fmaxf(hp.z, wp.z) : fminf(hp.z, wp.z);
+                float ph = u * (float)pleats * 2.0f * (float)M_PI;
+                float wave = sinf(ph) + 0.28f * sinf(2.0f * ph);
+                float d_wave = cosf(ph) + 0.56f * cosf(2.0f * ph);
+                float pleat_r = H * 0.011f * wave * pleat_env;
+                float rad_off = base_off + thick + 0.0018f * H + hip_pad + flare_r + pleat_r;
+                Vec3 p = v3(bx + sth * rad_off, y, bz + cth * rad_off);
+                Vec3 tang = v3(cth, 0.0f, -sth);
+                float slope = 0.55f * pleat_env * d_wave;
+                Vec3 n = v3_norm(v3_add(v3(sth, 0.14f * flare_k, cth), v3_scale(tang, -slope)));
+                push_vert_skinned(mesh, tr, p, v3(bx, y, bz), n, u, (float)iv);
+            }
+        }
+        for (uint32_t iu = 0; iu < cu; iu++) {
+            uint32_t a = hb + iu;
+            push_quad(mesh, tr, a, a + 1, a + st + 1, a + st);
         }
     }
 }
@@ -4309,8 +4466,281 @@ static bool emit_spirv_compute_shader(const char* out_spv) {
     return ok;
 }
 
+// Pure-C23 Stored-DEFLATE RGB8 PNG Encoder (zero external deps, ~0.4 ms for 512x512)
+static uint32_t png_crc32(const uint8_t* data, size_t len) {
+    static bool init = false;
+    static uint32_t tbl[256];
+    if (!init) {
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; k++) c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            tbl[i] = c;
+        }
+        init = true;
+    }
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; i++) c = tbl[(c ^ data[i]) & 0xFFu] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+static uint32_t png_adler32(const uint8_t* data, size_t len) {
+    uint32_t a = 1u, b = 0u;
+    size_t i = 0;
+    while (i < len) {
+        size_t blk = len - i;
+        if (blk > 5552u) blk = 5552u;
+        for (size_t k = 0; k < blk; k++) { a += data[i++]; b += a; }
+        a %= 65521u; b %= 65521u;
+    }
+    return (b << 16) | a;
+}
+
+static void wr_be32(uint8_t* p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)(v & 0xFFu);
+}
+
+static uint8_t* encode_rgb8_png_stored(const uint8_t* rgb, uint32_t w, uint32_t h, size_t* out_len) {
+    const size_t stride = (size_t)w * 3u;
+    const size_t raw_len = (size_t)h * (stride + 1u);
+    uint8_t* raw = (uint8_t*)malloc(raw_len);
+    if (!raw) return NULL;
+    for (uint32_t y = 0; y < h; y++) {
+        size_t ro = (size_t)y * (stride + 1u);
+        raw[ro] = 0u; // PNG filter type 0 (None)
+        memcpy(raw + ro + 1u, rgb + (size_t)y * stride, stride);
+    }
+
+    const size_t max_blk = 65535u;
+    const size_t num_blks = (raw_len + max_blk - 1u) / max_blk;
+    const size_t zlen = 2u + num_blks * 5u + raw_len + 4u;
+    const size_t total = 8u + (12u + 13u) + (12u + zlen) + 12u;
+    uint8_t* out = (uint8_t*)malloc(total);
+    if (!out) { free(raw); return NULL; }
+
+    size_t pos = 0;
+    static const uint8_t sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    memcpy(out + pos, sig, 8); pos += 8;
+
+    // IHDR
+    wr_be32(out + pos, 13u); pos += 4;
+    uint8_t* ih_tag = out + pos;
+    memcpy(out + pos, "IHDR", 4); pos += 4;
+    wr_be32(out + pos, w); pos += 4;
+    wr_be32(out + pos, h); pos += 4;
+    out[pos++] = 8u; out[pos++] = 2u; out[pos++] = 0u; out[pos++] = 0u; out[pos++] = 0u;
+    wr_be32(out + pos, png_crc32(ih_tag, 17u)); pos += 4;
+
+    // IDAT (stored DEFLATE stream inside zlib wrapper)
+    wr_be32(out + pos, (uint32_t)zlen); pos += 4;
+    uint8_t* id_tag = out + pos;
+    memcpy(out + pos, "IDAT", 4); pos += 4;
+    out[pos++] = 0x78u; out[pos++] = 0x01u;
+    size_t rem = raw_len, off = 0;
+    while (rem > 0) {
+        size_t chunk = (rem > max_blk) ? max_blk : rem;
+        uint8_t bfinal = (chunk == rem) ? 1u : 0u;
+        uint16_t clen = (uint16_t)chunk;
+        uint16_t nlen = (uint16_t)(~clen);
+        out[pos++] = bfinal;
+        out[pos++] = (uint8_t)(clen & 0xFFu);
+        out[pos++] = (uint8_t)(clen >> 8);
+        out[pos++] = (uint8_t)(nlen & 0xFFu);
+        out[pos++] = (uint8_t)(nlen >> 8);
+        memcpy(out + pos, raw + off, chunk);
+        pos += chunk; off += chunk; rem -= chunk;
+    }
+    wr_be32(out + pos, png_adler32(raw, raw_len)); pos += 4;
+    wr_be32(out + pos, png_crc32(id_tag, 4u + zlen)); pos += 4;
+
+    // IEND
+    wr_be32(out + pos, 0u); pos += 4;
+    uint8_t* ie_tag = out + pos;
+    memcpy(out + pos, "IEND", 4); pos += 4;
+    wr_be32(out + pos, png_crc32(ie_tag, 4u)); pos += 4;
+
+    free(raw);
+    if (out_len) *out_len = pos;
+    return out;
+}
+
+static uint8_t clamp_u8_f(float v) {
+    if (v <= 0.0f) return 0u;
+    if (v >= 255.0f) return 255u;
+    return (uint8_t)(v + 0.5f);
+}
+
+// Fast 512x512 Procedural HoYoverse UV Texture Atlas Baker (iris striations, hair fibers,
+// cheek blush, sheer stocking denier + lace band, fabric ombre, gold pinstripes, pink tongue)
+#define CEL_ATLAS_SZ 512u
+static void bake_celestia_atlas_rgb8(
+    const CelMeshSoA* mesh, const SemaCharacterIR* ir,
+    const UVTile uv_tiles[MAX_SUBMESHES], const uint32_t* exp_list, uint32_t exp_count,
+    uint8_t* out_rgb
+) {
+    static bool sin_init = false;
+    static float sin_lut[256];
+    if (!sin_init) {
+        for (int i = 0; i < 256; i++) sin_lut[i] = sinf((float)i * (2.0f * (float)M_PI / 256.0f));
+        sin_init = true;
+    }
+    const size_t npx = (size_t)CEL_ATLAS_SZ * (size_t)CEL_ATLAS_SZ;
+    for (size_t i = 0; i < npx; i++) {
+        out_rgb[i * 3 + 0] = 32u;
+        out_rgb[i * 3 + 1] = 34u;
+        out_rgb[i * 3 + 2] = 44u;
+    }
+
+    const uint32_t gold_hex = find_ir_gold_hex(ir);
+    const float gr_f = (float)((gold_hex >> 16) & 0xFFu);
+    const float gg_f = (float)((gold_hex >> 8) & 0xFFu);
+    const float gb_f = (float)(gold_hex & 0xFFu);
+
+    const uint32_t iris_top = (ir && ir->iris_top_hex) ? ir->iris_top_hex : derive_deep_iris_top(ir ? ir->iris_color_hex : 0x3BA4E8u);
+    const uint32_t iris_bot = ir ? ir->iris_color_hex : 0x6CE5FFu;
+    const float it_r = (float)((iris_top >> 16) & 0xFFu), it_g = (float)((iris_top >> 8) & 0xFFu), it_b = (float)(iris_top & 0xFFu);
+    const float ib_r = (float)((iris_bot >> 16) & 0xFFu), ib_g = (float)((iris_bot >> 8) & 0xFFu), ib_b = (float)(iris_bot & 0xFFu);
+
+    const uint32_t hshd_hex = ir ? ir->hair_shadow_hex : 0x5E76A6u;
+    const float hs_r = (float)((hshd_hex >> 16) & 0xFFu), hs_g = (float)((hshd_hex >> 8) & 0xFFu), hs_b = (float)(hshd_hex & 0xFFu);
+
+    const uint32_t blush_hex = ir ? ir->blush_color_hex : 0xFF8C8Cu;
+    const float bl_r = (float)((blush_hex >> 16) & 0xFFu), bl_g = (float)((blush_hex >> 8) & 0xFFu), bl_b = (float)(blush_hex & 0xFFu);
+    const float bl_int = ir ? qunit_to_f32(ir->blush_intensity) : 0.30f;
+
+    const float pad_uv = 1.5f / (float)CEL_ATLAS_SZ; // 1px dilation safely inside 2px tile margin
+
+    for (uint32_t ei = 0; ei < exp_count; ei++) {
+        uint32_t s = exp_list[ei];
+        const CelSubMesh* sm = &mesh->submeshes[s];
+        const char* nm = sm->name;
+        UVTile tile = uv_tiles[s];
+        float tw = fmaxf(tile.u1 - tile.u0, 1e-5f);
+        float th = fmaxf(tile.v1 - tile.v0, 1e-5f);
+
+        float br = (float)((sm->hex_color >> 16) & 0xFFu);
+        float bg = (float)((sm->hex_color >> 8) & 0xFFu);
+        float bb = (float)(sm->hex_color & 0xFFu);
+
+        int kind = 0; // 0=base, 1=iris, 2=hair, 3=head, 4=body, 5=stockings, 6=skirt, 7=cloth_hem_top, 8=oral
+        if (strcmp(nm, "Face_EyeIris") == 0) kind = 1;
+        else if (strcmp(nm, "Hair_StrandField") == 0) kind = 2;
+        else if (strcmp(nm, "Head_AnimeFace") == 0) kind = 3;
+        else if (strcmp(nm, "Body_AnimeSkin") == 0) kind = 4;
+        else if (strcmp(nm, "Legwear_Stockings") == 0) kind = 5;
+        else if (strstr(nm, "Swallowtails") || strstr(nm, "DrapedCape") || strcmp(nm, "Sleeves_DetachedPuff") == 0) kind = 7;
+        else if (strstr(nm, "_Garment")) kind = 6;
+        else if (strcmp(nm, "Face_OralCavity") == 0) kind = 8;
+
+        int x0 = (int)floorf((tile.u0 - pad_uv) * (float)CEL_ATLAS_SZ);
+        int x1 = (int)ceilf ((tile.u1 + pad_uv) * (float)CEL_ATLAS_SZ);
+        int y0 = (int)floorf((1.0f - (tile.v1 + pad_uv)) * (float)CEL_ATLAS_SZ);
+        int y1 = (int)ceilf ((1.0f - (tile.v0 - pad_uv)) * (float)CEL_ATLAS_SZ);
+        if (x0 < 0) x0 = 0;
+        if (y0 < 0) y0 = 0;
+        if (x1 >= (int)CEL_ATLAS_SZ) x1 = (int)CEL_ATLAS_SZ - 1;
+        if (y1 >= (int)CEL_ATLAS_SZ) y1 = (int)CEL_ATLAS_SZ - 1;
+
+        for (int py = y0; py <= y1; py++) {
+            float tile_y = 1.0f - ((float)py + 0.5f) / (float)CEL_ATLAS_SZ;
+            float nv = (tile_y - tile.v0) / th;
+            if (nv < 0.0f) nv = 0.0f; else if (nv > 1.0f) nv = 1.0f;
+            size_t row = (size_t)py * (size_t)CEL_ATLAS_SZ * 3u;
+
+            for (int px = x0; px <= x1; px++) {
+                float uf = ((float)px + 0.5f) / (float)CEL_ATLAS_SZ;
+                float nu = (uf - tile.u0) / tw;
+                if (nu < 0.0f) nu = 0.0f; else if (nu > 1.0f) nu = 1.0f;
+
+                float r = br, g = bg, b = bb;
+
+                if (kind == 1) { // Jewel Iris (nv=1 top dark -> nv=0 glowing lower crescent)
+                    float dx = (nu - 0.5f) * 2.0f;
+                    float dy = (nv - 0.5f) * 2.0f;
+                    float rad = sqrtf(dx * dx + dy * dy);
+                    float kt = nv;
+                    r = ib_r * (1.0f - kt) + it_r * kt;
+                    g = ib_g * (1.0f - kt) + it_g * kt;
+                    b = ib_b * (1.0f - kt) + it_b * kt;
+                    if (rad > 0.30f && rad < 0.82f) {
+                        float ang = atan2f(dy, dx);
+                        int li = ((int)(ang * (24.0f * 256.0f / (2.0f * (float)M_PI)))) & 255;
+                        float stria = 0.88f + 0.16f * sin_lut[li];
+                        r *= stria; g *= stria; b *= stria;
+                    }
+                    if (dy < -0.15f && rad > 0.48f && rad < 0.80f) {
+                        float caust = (-dy - 0.15f) * 1.1f;
+                        if (caust > 1.0f) caust = 1.0f;
+                        r += 45.0f * caust; g += 50.0f * caust; b += 58.0f * caust;
+                    }
+                    if (rad > 0.83f) { r *= 0.36f; g *= 0.36f; b *= 0.36f; }
+                } else if (kind == 2) { // Hair root-to-tip ombre + vertical strand fibers
+                    int s1 = ((int)(nu * 18.0f * 256.0f)) & 255;
+                    int s2 = ((int)(nu * 42.0f * 256.0f)) & 255;
+                    float fib = 0.93f + 0.06f * sin_lut[s1] + 0.035f * sin_lut[s2];
+                    float rt = (1.0f - nv) * 0.18f;
+                    float tp = nv * 0.08f;
+                    r = (br * (1.0f - rt) + hs_r * rt) * fib * (1.0f + tp);
+                    g = (bg * (1.0f - rt) + hs_g * rt) * fib * (1.0f + tp);
+                    b = (bb * (1.0f - rt) + hs_b * rt) * fib * (1.0f + tp);
+                } else if (kind == 3) { // Head porcelain + rosy cheekbone/nose blush
+                    float du = fabsf(nu - 0.5f);
+                    float dch_u = (du - 0.055f) / 0.032f;
+                    float dch_v = (nv - 0.42f) / 0.055f;
+                    float dns_u = du / 0.018f;
+                    float dns_v = (nv - 0.44f) / 0.030f;
+                    float ch = fmaxf(0.0f, 1.0f - (dch_u * dch_u + dch_v * dch_v));
+                    float ns = fmaxf(0.0f, 1.0f - (dns_u * dns_u + dns_v * dns_v)) * 0.55f;
+                    float bm = fminf(0.55f, (ch + ns) * bl_int * 1.15f);
+                    r = br * (1.0f - bm) + bl_r * bm;
+                    g = bg * (1.0f - bm) + bl_g * bm;
+                    b = bb * (1.0f - bm) + bl_b * bm;
+                } else if (kind == 4) { // Body warm skin gradient
+                    float sh = fmaxf(0.0f, 1.0f - fabsf(nv - 0.80f) / 0.14f) * 0.10f;
+                    r = br * (1.0f - sh) + 250.0f * sh;
+                    g = bg * (1.0f - sh) + 190.0f * sh;
+                    b = bb * (1.0f - sh) + 178.0f * sh;
+                } else if (kind == 5) { // Sheer-tulle stockings + dark scalloped lace cuff band
+                    if (nv >= 0.89f) {
+                        int d_u = ((int)(nu * 24.0f * 256.0f)) & 255;
+                        float lace = (sin_lut[d_u] > 0.25f && nv < 0.94f) ? 1.18f : 0.82f;
+                        r = br * lace; g = bg * lace; b = bb * lace;
+                    } else if (nv > 0.30f && nv < 0.84f) {
+                        float mid = 1.0f - fabsf(nv - 0.57f) / 0.27f;
+                        float sk = 0.28f * mid;
+                        r = br * (1.0f - sk) + 246.0f * sk;
+                        g = bg * (1.0f - sk) + 210.0f * sk;
+                        b = bb * (1.0f - sk) + 194.0f * sk;
+                    }
+                } else if (kind == 6 || kind == 7) { // Garment ombre + woven sheen + gold hem pinstripe
+                    float om = 0.91f + 0.18f * nv;
+                    int wu = ((int)(nu * 32.0f * 256.0f)) & 255;
+                    int wv = ((int)(nv * 32.0f * 256.0f)) & 255;
+                    float sheen = 1.0f + 0.025f * sin_lut[wu] * sin_lut[wv];
+                    r = br * om * sheen; g = bg * om * sheen; b = bb * om * sheen;
+                    if (kind == 7 && nv >= 0.91f && nv <= 0.945f) {
+                        r = gr_f; g = gg_f; b = gb_f;
+                    } else if (kind == 6 && nv >= 0.04f && nv <= 0.075f && strstr(nm, "Layer") && !strstr(nm, "Layer1_")) {
+                        r = gr_f; g = gg_f; b = gb_f;
+                    }
+                } else if (kind == 8) { // Oral cavity dark burgundy -> warm coral-pink tongue
+                    float tk = fmaxf(0.0f, 1.0f - nv / 0.45f);
+                    r = 58.0f * (1.0f - tk) + 217.0f * tk;
+                    g = 17.0f * (1.0f - tk) + 107.0f * tk;
+                    b = 29.0f * (1.0f - tk) + 120.0f * tk;
+                }
+
+                size_t si = row + (size_t)px * 3u;
+                out_rgb[si + 0] = clamp_u8_f(r);
+                out_rgb[si + 1] = clamp_u8_f(g);
+                out_rgb[si + 2] = clamp_u8_f(b);
+            }
+        }
+    }
+}
+
 static bool write_glb_binary(
-    const CelMeshSoA* mesh, const char* char_name, const char* path,
+    const CelMeshSoA* mesh, const SemaCharacterIR* ir, const char* char_name, const char* path,
     ExportLayerMode layer_mode, bool use_avx2, double* out_uv_pack_ms
 ) {
     JointDef joints[NUM_JOINTS];
@@ -4332,29 +4762,49 @@ static bool write_glb_binary(
     if (out_uv_pack_ms) *out_uv_pack_ms = bench_now_ms() - t_uv0;
 
     uint32_t exp_list[MAX_SUBMESHES];
+    bool exp_is_facial[MAX_SUBMESHES];
     uint32_t exp_count = 0;
+    uint32_t max_nonfacial_vc = 0;
     for (uint32_t s = 0; s < mesh->submesh_count; s++) {
+        const char* sn = mesh->submeshes[s].name;
         if (mesh->submeshes[s].vert_count == 0 || mesh->submeshes[s].idx_count == 0) continue;
-        if (submesh_included_in_layer(mesh->submeshes[s].name, layer_mode)) {
+        if (submesh_included_in_layer(sn, layer_mode)) {
+            bool is_f = (strcmp(sn, "Face_EyeSclera") == 0 || strcmp(sn, "Face_EyeShadow") == 0 ||
+                         strcmp(sn, "Face_EyeIris") == 0   || strcmp(sn, "Face_EyePupil") == 0 ||
+                         strcmp(sn, "Face_EyeHighlight") == 0 || strcmp(sn, "Face_Eyelashes") == 0 ||
+                         strcmp(sn, "Face_Eyebrows") == 0  || strcmp(sn, "Face_Mouth") == 0 ||
+                         strcmp(sn, "Face_OralCavity") == 0 || strcmp(sn, "Face_Teeth") == 0);
+            exp_is_facial[exp_count] = is_f;
+            if (!is_f && mesh->submeshes[s].vert_count > max_nonfacial_vc)
+                max_nonfacial_vc = mesh->submeshes[s].vert_count;
             exp_list[exp_count++] = s;
         }
     }
     if (exp_count == 0) return false;
 
-    // Per submesh: POS(12) + NRM(12) + UV(8) + JOINTS_0(8) + WEIGHTS_0(16) + COLOR_0(8)
-    //              + 5*MORPH_POS(60) = 124 bytes/vert + INDICES(4)
+    // Bake & encode 512x512 Procedural HoYoverse UV Atlas PNG
+    static uint8_t atlas_rgb[CEL_ATLAS_SZ * CEL_ATLAS_SZ * 3u];
+    bake_celestia_atlas_rgb8(mesh, ir, uv_tiles, exp_list, exp_count, atlas_rgb);
+    size_t png_len = 0;
+    uint8_t* png_bytes = encode_rgb8_png_stored(atlas_rgb, CEL_ATLAS_SZ, CEL_ATLAS_SZ, &png_len);
+    if (!png_bytes) return false;
+
+    // Per submesh: POS(12) + NRM(12) + UV(8) + JOINTS_0(8) + WEIGHTS_0(16) + COLOR_0(8) = 64 bytes/vert
+    // Facial submeshes add 5*MORPH_POS(60); non-facial submeshes SHARE one zeroed bufferView!
     const int NUM_MORPHS = 5; // blink, aa, ih, ou, happy
-    const uint32_t STRIDE_BV = 7u + (uint32_t)NUM_MORPHS; // 12 bufferViews per primitive
-    size_t bin_sz = (size_t)NUM_JOINTS * 64u;
+    const uint32_t STRIDE_BV = 7u + (uint32_t)NUM_MORPHS; // 12 accessors per primitive
+    size_t bin_sz = (size_t)NUM_JOINTS * 64u + (size_t)max_nonfacial_vc * 12u;
     for (uint32_t ei = 0; ei < exp_count; ei++) {
         const CelSubMesh* sm = &mesh->submeshes[exp_list[ei]];
-        bin_sz += (size_t)sm->vert_count * 124u + (size_t)sm->idx_count * 4u;
+        bin_sz += (size_t)sm->vert_count * (exp_is_facial[ei] ? 124u : 64u) + (size_t)sm->idx_count * 4u;
     }
+    size_t png_off_unaligned = bin_sz;
+    bin_sz += png_len;
     size_t bin_pad = (bin_sz + 3u) & ~3u;
     uint8_t* bin = (uint8_t*)calloc(1, bin_pad);
     const size_t json_cap = 1048576u;
     char* json = (char*)malloc(json_cap);
-    if (!bin || !json) { free(bin); free(json); return false; }
+    if (!bin || !json) { free(png_bytes); free(bin); free(json); return false; }
 
     // Write Inverse Bind Matrices at offset 0 of BIN
     size_t cur = 0;
@@ -4369,8 +4819,16 @@ static bool write_glb_binary(
         cur += 64;
     }
 
+    // Reserve shared zeroed morph bufferView for all non-facial submeshes (bufferView 1)
+    size_t zero_bv_off = cur;
+    size_t zero_bv_len = (size_t)max_nonfacial_vc * 12u;
+    bool has_zero_bv = (max_nonfacial_vc > 0);
+    cur += zero_bv_len;
+
     const float H = fmaxf(mesh->char_height_m, 0.1f);
     size_t bvo[MAX_SUBMESHES * 12], bvl[MAX_SUBMESHES * 12];
+    uint32_t acc_bv[MAX_SUBMESHES * 12];
+    uint32_t bv_count = has_zero_bv ? 2u : 1u;
     float mt_min[MAX_SUBMESHES][5][3], mt_max[MAX_SUBMESHES][5][3];
     memset(mt_min, 0, sizeof(mt_min));
     memset(mt_max, 0, sizeof(mt_max));
@@ -4381,24 +4839,26 @@ static bool write_glb_binary(
         uint32_t v0 = sm->vert_offset, vc = sm->vert_count;
 
         // 0: POSITION
-        bvo[ei * STRIDE_BV + 0] = cur; bvl[ei * STRIDE_BV + 0] = (size_t)vc * 12u;
+        acc_bv[ei * STRIDE_BV + 0] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 12u;
         float* dp = (float*)(bin + cur);
         for (uint32_t i = 0; i < vc; i++) {
             dp[i * 3 + 0] = qlen_to_f32(mesh->pos_qx[v0 + i]);
             dp[i * 3 + 1] = qlen_to_f32(mesh->pos_qy[v0 + i]);
             dp[i * 3 + 2] = qlen_to_f32(mesh->pos_qz[v0 + i]);
         }
-        cur += bvl[ei * STRIDE_BV + 0];
+        cur += bvl[bv_count++];
 
         // 1: NORMAL
-        bvo[ei * STRIDE_BV + 1] = cur; bvl[ei * STRIDE_BV + 1] = (size_t)vc * 12u;
+        acc_bv[ei * STRIDE_BV + 1] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 12u;
         float* dn = (float*)(bin + cur);
         for (uint32_t i = 0; i < vc; i++) {
             dn[i * 3 + 0] = mesh->norm_x[v0 + i];
             dn[i * 3 + 1] = mesh->norm_y[v0 + i];
             dn[i * 3 + 2] = mesh->norm_z[v0 + i];
         }
-        cur += bvl[ei * STRIDE_BV + 1];
+        cur += bvl[bv_count++];
 
         // 2: TEXCOORD_0 (packed into disjoint priority-tiered UV atlas tiles; AVX2 8-wide remap)
         float umin = 1e9f, umax = -1e9f, vmin = 1e9f, vmax = -1e9f;
@@ -4416,7 +4876,8 @@ static bool write_glb_binary(
         float inv_vs = (vspan > 1e-6f) ? (1.0f / vspan) : 0.0f;
         UVTile tile = uv_tiles[s];
         float tw = tile.u1 - tile.u0, th = tile.v1 - tile.v0;
-        bvo[ei * STRIDE_BV + 2] = cur; bvl[ei * STRIDE_BV + 2] = (size_t)vc * 8u;
+        acc_bv[ei * STRIDE_BV + 2] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 8u;
         float* du = (float*)(bin + cur);
         uint32_t ui = 0;
 #ifdef __AVX2__
@@ -4452,27 +4913,31 @@ static bool write_glb_binary(
             du[ui * 2 + 0] = tile.u0 + nu * tw;
             du[ui * 2 + 1] = 1.0f - (tile.v0 + nv * th);
         }
-        cur += bvl[ei * STRIDE_BV + 2];
+        cur += bvl[bv_count++];
 
         // 3: JOINTS_0 (UNSIGNED_SHORT VEC4)
-        bvo[ei * STRIDE_BV + 3] = cur; bvl[ei * STRIDE_BV + 3] = (size_t)vc * 8u;
-        memcpy(bin + cur, &mesh->joints[v0][0], bvl[ei * STRIDE_BV + 3]);
-        cur += bvl[ei * STRIDE_BV + 3];
+        acc_bv[ei * STRIDE_BV + 3] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 8u;
+        memcpy(bin + cur, &mesh->joints[v0][0], bvl[bv_count]);
+        cur += bvl[bv_count++];
 
         // 4: WEIGHTS_0 (FLOAT VEC4)
-        bvo[ei * STRIDE_BV + 4] = cur; bvl[ei * STRIDE_BV + 4] = (size_t)vc * 16u;
-        memcpy(bin + cur, &mesh->weights[v0][0], bvl[ei * STRIDE_BV + 4]);
-        cur += bvl[ei * STRIDE_BV + 4];
+        acc_bv[ei * STRIDE_BV + 4] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 16u;
+        memcpy(bin + cur, &mesh->weights[v0][0], bvl[bv_count]);
+        cur += bvl[bv_count++];
 
         // 5: COLOR_0 (UNSIGNED_SHORT VEC4 normalized)
-        bvo[ei * STRIDE_BV + 5] = cur; bvl[ei * STRIDE_BV + 5] = (size_t)vc * 8u;
-        memcpy(bin + cur, &mesh->vcol[v0][0], bvl[ei * STRIDE_BV + 5]);
-        cur += bvl[ei * STRIDE_BV + 5];
+        acc_bv[ei * STRIDE_BV + 5] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 8u;
+        memcpy(bin + cur, &mesh->vcol[v0][0], bvl[bv_count]);
+        cur += bvl[bv_count++];
 
         // 6: INDICES
-        bvo[ei * STRIDE_BV + 6] = cur; bvl[ei * STRIDE_BV + 6] = (size_t)sm->idx_count * 4u;
-        memcpy(bin + cur, &mesh->indices[sm->idx_offset], bvl[ei * STRIDE_BV + 6]);
-        cur += bvl[ei * STRIDE_BV + 6];
+        acc_bv[ei * STRIDE_BV + 6] = bv_count;
+        bvo[bv_count] = cur; bvl[bv_count] = (size_t)sm->idx_count * 4u;
+        memcpy(bin + cur, &mesh->indices[sm->idx_offset], bvl[bv_count]);
+        cur += bvl[bv_count++];
 
         // 7..11: 5 Morph targets (0: blink, 1: aa, 2: ih, 3: ou, 4: happy)
         bool is_eye_part = (strcmp(sm->name, "Face_EyeSclera") == 0 ||
@@ -4485,86 +4950,83 @@ static bool write_glb_binary(
         bool is_mouth = (strcmp(sm->name, "Face_Mouth") == 0);
         bool is_oral  = (strcmp(sm->name, "Face_OralCavity") == 0);
         bool is_teeth = (strcmp(sm->name, "Face_Teeth") == 0);
-        bool is_facial = is_eye_part || is_lash || is_brow || is_mouth || is_oral || is_teeth;
+        bool is_facial = exp_is_facial[ei];
 
         float cy = 0.5f * (sm->min_pos[1] + sm->max_pos[1]);
         float hx = fmaxf(0.5f * (sm->max_pos[0] - sm->min_pos[0]), 1e-4f);
 
         for (int ti = 0; ti < NUM_MORPHS; ti++) {
-            bvo[ei * STRIDE_BV + 7 + (uint32_t)ti] = cur;
-            bvl[ei * STRIDE_BV + 7 + (uint32_t)ti] = (size_t)vc * 12u;
             if (!is_facial) {
-                // O(1) skip: calloc() already zeroed BIN and mt_min/mt_max!
-                cur += bvl[ei * STRIDE_BV + 7 + (uint32_t)ti];
+                acc_bv[ei * STRIDE_BV + 7 + (uint32_t)ti] = 1u; // shared zero bufferView
                 continue;
             }
+            acc_bv[ei * STRIDE_BV + 7 + (uint32_t)ti] = bv_count;
+            bvo[bv_count] = cur; bvl[bv_count] = (size_t)vc * 12u;
             float* dt = (float*)(bin + cur);
             for (uint32_t i = 0; i < vc; i++) {
                 float px = qlen_to_f32(mesh->pos_qx[v0 + i]);
                 float py = qlen_to_f32(mesh->pos_qy[v0 + i]);
                 float v_uv = mesh->uv_v[v0 + i];
                 float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+                float x_rel = fminf(fabsf(px) / hx, 1.0f);
+                float ck = fmaxf(0.0f, 1.0f - 0.75f * x_rel * x_rel);
 
-                if (ti == 0) { // blink
-                    if (is_eye_part)  dy = (py - cy) * -0.92f;
-                    else if (is_lash) dy = (py - cy) * -0.45f - H * 0.0055f;
-                    else if (is_brow) dy = -H * 0.0020f;
-                } else if (ti == 1) { // aa (part upper/lower lips & expand oral cavity + teeth/fang)
-                    float x_rel = fminf(fabsf(px) / hx, 1.0f);
-                    float ck = fmaxf(0.0f, 1.0f - 0.55f * x_rel * x_rel);
+                if (ti == 0) { // blink: tuck eyeball cleanly behind face skin, close lash arch
+                    if (is_eye_part)  { dy = (py - cy) * -0.96f; dz = -H * 0.0032f; }
+                    else if (is_lash) { dy = (py - cy) * -0.58f - H * 0.0052f; }
+                    else if (is_brow) { dy = -H * 0.0020f; }
+                } else if (ti == 1) { // aa: smooth rounded 'D' anime vowel with curved upper teeth & pink tongue
                     if (is_mouth) {
                         bool is_upper = (i < vc / 2);
-                        dy = (is_upper ? 0.0038f : -0.0072f) * H * ck;
+                        dy = (is_upper ? 0.0036f : -0.0074f) * H * ck;
                     } else if (is_oral) {
-                        dy = ((py >= cy) ? 0.0030f : -0.0062f) * H;
-                        dz = H * 0.0005f;
-                    } else if (is_teeth) {
-                        dy = ((py >= cy) ? 0.0018f : -0.0040f) * H;
+                        dy = ((v_uv > 0.5f) ? 0.0029f : -0.0067f) * H * ck;
                         dz = H * 0.00045f;
+                    } else if (is_teeth) {
+                        dy = 0.0020f * H * ck;
+                        dz = H * 0.00042f;
                     }
-                } else if (ti == 2) { // ih (wide smile showing teeth strip)
-                    float x_rel = fminf(fabsf(px) / hx, 1.0f);
+                } else if (ti == 2) { // ih: wide smile showing curved upper teeth
                     if (is_mouth) {
                         bool is_upper = (i < vc / 2);
                         dx = px * 0.22f;
                         dy = (is_upper ? 0.0022f : -0.0030f) * H * (1.0f - 0.35f * x_rel);
                     } else if (is_oral) {
-                        dx = px * 0.20f;
-                        dy = ((py >= cy) ? 0.0018f : -0.0024f) * H;
-                        dz = H * 0.00045f;
+                        dx = px * 0.18f;
+                        dy = ((v_uv > 0.5f) ? 0.0017f : -0.0024f) * H * ck;
+                        dz = H * 0.00040f;
                     } else if (is_teeth) {
-                        dx = px * 0.16f;
-                        dy = ((py >= cy) ? 0.0010f : -0.0016f) * H;
-                        dz = H * 0.00045f;
+                        dx = px * 0.15f;
+                        dy = 0.0011f * H * ck;
+                        dz = H * 0.00040f;
                     }
-                } else if (ti == 3) { // ou (rounded narrow O)
+                } else if (ti == 3) { // ou: rounded narrow O
                     if (is_mouth) {
                         bool is_upper = (i < vc / 2);
                         dx = -px * 0.42f;
-                        dy = (is_upper ? 0.0026f : -0.0042f) * H;
+                        dy = (is_upper ? 0.0026f : -0.0042f) * H * ck;
                     } else if (is_oral) {
                         dx = -px * 0.38f;
-                        dy = ((py >= cy) ? 0.0022f : -0.0036f) * H;
-                        dz = H * 0.00045f;
+                        dy = ((v_uv > 0.5f) ? 0.0020f : -0.0036f) * H * ck;
+                        dz = H * 0.00040f;
                     } else if (is_teeth) {
                         dx = -px * 0.35f;
-                        dz = H * 0.0003f;
+                        dz = H * 0.00030f;
                     }
-                } else { // happy
+                } else { // happy: joyful closed crescent eye-smile + lifted smile
                     if (is_mouth) {
-                        float x_rel = fminf(fabsf(px) / hx, 1.0f);
                         dy = H * (0.0065f * x_rel * x_rel - 0.0010f * (1.0f - x_rel));
                         if (v_uv > 0.5f) dy += H * 0.0004f;
                     } else if (is_oral || is_teeth) {
-                        float x_rel = fminf(fabsf(px) / hx, 1.0f);
                         dy = H * (0.0065f * x_rel * x_rel - 0.0010f * (1.0f - x_rel));
-                        dz = -H * 0.0008f;
+                        dz = -H * 0.0010f;
                     } else if (is_eye_part) {
-                        dy = ((py < cy) ? ((cy - py) * 0.72f) : (-0.10f * (py - cy))) + H * 0.0015f;
+                        dy = (py - cy) * -0.92f + H * 0.0016f;
+                        dz = -H * 0.0035f;
                     } else if (is_lash) {
-                        dy = H * 0.0022f;
+                        dy = H * (0.0024f * (1.0f - 0.45f * x_rel));
                     } else if (is_brow) {
-                        dy = H * 0.0025f;
+                        dy = H * 0.0024f;
                     }
                 }
                 dt[i * 3 + 0] = dx; dt[i * 3 + 1] = dy; dt[i * 3 + 2] = dz;
@@ -4581,9 +5043,14 @@ static bool write_glb_binary(
                     if (dz > mt_max[ei][ti][2]) mt_max[ei][ti][2] = dz;
                 }
             }
-            cur += bvl[ei * STRIDE_BV + 7 + (uint32_t)ti];
+            cur += bvl[bv_count++];
         }
     }
+
+    // Append embedded 512x512 PNG atlas (no target field per glTF 2.0 spec)
+    uint32_t png_bv_idx = bv_count;
+    memcpy(bin + png_off_unaligned, png_bytes, png_len);
+    free(png_bytes);
 
     char safe_name[64];
     sanitize_json_name(char_name ? char_name : "CelestiaCharacter", safe_name, sizeof(safe_name));
@@ -4594,12 +5061,12 @@ static bool write_glb_binary(
     size_t plen = strlen(path);
     bool is_vrm = (plen >= 4 && strcmp(path + plen - 4, ".vrm") == 0);
 
-    JP("{\"asset\":{\"version\":\"2.0\",\"generator\":\"CelestiaDSL Compiler v1.4 (52-Bone VRM 1.0 + AVX2)\","
+    JP("{\"asset\":{\"version\":\"2.0\",\"generator\":\"CelestiaDSL Compiler v1.6 (52-Bone VRM 1.0 + Procedural Atlas + AVX2)\","
        "\"extras\":{\"celestiaBounds\":{\"minY\":%.6f,\"maxY\":%.6f}}},", full_min_y, full_max_y);
     if (is_vrm) {
         JP("\"extensionsUsed\":[\"VRMC_vrm\",\"VRMC_materials_mtoon\",\"VRMC_springBone\"],");
         JP("\"extensions\":{\"VRMC_vrm\":{\"specVersion\":\"1.0\",\"meta\":{"
-           "\"name\":\"%s\",\"version\":\"1.4\",\"authors\":[\"CelestiaDSL\"],"
+           "\"name\":\"%s\",\"version\":\"1.6\",\"authors\":[\"CelestiaDSL\"],"
            "\"licenseUrl\":\"https://vrm.dev/licenses/1.0/\"},\"humanoid\":{\"humanBones\":{", safe_name);
 
         // 52 official VRM 1.0 camelCase humanoid bone mappings (node index = joint enum + 1)
@@ -4664,7 +5131,9 @@ static bool write_glb_binary(
     }
     JP("],\"skins\":[{\"name\":\"HumanoidRig52\",\"inverseBindMatrices\":0,\"skeleton\":1,\"joints\":[");
     for (int j = 0; j < NUM_JOINTS; j++) JP("%s%d", j ? "," : "", j + 1);
-    JP("]}],\"materials\":[");
+    JP("]}],\"samplers\":[{\"magFilter\":9729,\"minFilter\":9729,\"wrapS\":33071,\"wrapT\":33071}],"
+       "\"images\":[{\"name\":\"CelestiaAtlas\",\"mimeType\":\"image/png\",\"bufferView\":%u}],"
+       "\"textures\":[{\"sampler\":0,\"source\":0}],\"materials\":[", png_bv_idx);
 
     for (uint32_t ei = 0; ei < exp_count; ei++) {
         uint32_t s = exp_list[ei];
@@ -4672,17 +5141,25 @@ static bool write_glb_binary(
         OKLab lab = hex_to_oklab(mesh->submeshes[s].hex_color);
         OKLab shade_lab = { fmaxf(lab.L * 0.74f, 0.08f), lab.a * 1.12f + 0.018f, lab.b * 0.92f - 0.008f };
         float shade[3]; oklab_to_linear_rgb(shade_lab, shade);
+        float smul[3], ocol[3];
+        for (int c = 0; c < 3; c++) {
+            smul[c] = fminf(0.95f, fmaxf(0.30f, (rgb[c] > 0.03f) ? (shade[c] / rgb[c]) : 0.72f));
+            ocol[c] = fmaxf(0.025f, shade[c] * 0.45f);
+        }
         JP("%s{\"name\":\"Mat_%s\",\"doubleSided\":true,"
-           "\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.5f,%.5f,%.5f,1.0],"
+           "\"extras\":{\"celestiaBaseColor\":[%.5f,%.5f,%.5f]},"
+           "\"pbrMetallicRoughness\":{\"baseColorFactor\":[1.0,1.0,1.0,1.0],"
+           "\"baseColorTexture\":{\"index\":0},"
            "\"metallicFactor\":%.3f,\"roughnessFactor\":%.3f}",
            (ei ? "," : ""), mesh->submeshes[s].name, rgb[0], rgb[1], rgb[2],
            mesh->submeshes[s].metallic, mesh->submeshes[s].roughness);
         if (is_vrm) {
             JP(",\"extensions\":{\"VRMC_materials_mtoon\":{\"specVersion\":\"1.0\","
-               "\"shadeColorFactor\":[%.5f,%.5f,%.5f],\"shadingShiftFactor\":-0.15,"
-               "\"shadingToonyFactor\":0.85,\"outlineWidthMode\":\"worldCoordinates\","
-               "\"outlineWidthFactor\":0.002,\"outlineColorFactor\":[%.5f,%.5f,%.5f]}}",
-               shade[0], shade[1], shade[2], shade[0] * 0.45f, shade[1] * 0.40f, shade[2] * 0.45f);
+               "\"shadeColorFactor\":[%.5f,%.5f,%.5f],\"shadeMultiplyTexture\":{\"index\":0},"
+               "\"shadingShiftFactor\":-0.15,\"shadingToonyFactor\":0.85,"
+               "\"outlineWidthMode\":\"worldCoordinates\",\"outlineWidthFactor\":0.002,"
+               "\"outlineColorFactor\":[%.5f,%.5f,%.5f]}}",
+               smul[0], smul[1], smul[2], ocol[0], ocol[1], ocol[2]);
         }
         JP("}");
     }
@@ -4698,33 +5175,40 @@ static bool write_glb_binary(
     }
     JP("]}],\"buffers\":[{\"byteLength\":%zu}],\"bufferViews\":[", bin_pad);
     JP("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":%zu}", (size_t)NUM_JOINTS * 64u);
-    for (uint32_t ei = 0; ei < exp_count; ei++) {
-        for (uint32_t k = 0; k < STRIDE_BV; k++) {
-            uint32_t idx = ei * STRIDE_BV + k;
-            JP(",{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":%u}",
-               bvo[idx], bvl[idx], (k == 6) ? 34963u : 34962u);
-        }
+    if (has_zero_bv) {
+        JP(",{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":34962}", zero_bv_off, zero_bv_len);
     }
+    for (uint32_t bi = (has_zero_bv ? 2u : 1u); bi < bv_count; bi++) {
+        uint32_t target = 34962u;
+        // Detect if this bufferView is an index buffer (slot 6 of any primitive)
+        for (uint32_t ei = 0; ei < exp_count; ei++) {
+            if (acc_bv[ei * STRIDE_BV + 6] == bi) { target = 34963u; break; }
+        }
+        JP(",{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":%u}",
+           bvo[bi], bvl[bi], target);
+    }
+    // PNG atlas bufferView (no target field per glTF 2.0)
+    JP(",{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu}", png_off_unaligned, png_len);
     JP("],\"accessors\":[");
     JP("{\"bufferView\":0,\"componentType\":5126,\"count\":%d,\"type\":\"MAT4\"}", NUM_JOINTS);
     for (uint32_t ei = 0; ei < exp_count; ei++) {
         const CelSubMesh* sm = &mesh->submeshes[exp_list[ei]];
-        uint32_t b = 1 + ei * STRIDE_BV;
+        const uint32_t ab = ei * STRIDE_BV;
         JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC3\","
            "\"min\":[%.6f,%.6f,%.6f],\"max\":[%.6f,%.6f,%.6f]}",
-           b, sm->vert_count,
+           acc_bv[ab + 0], sm->vert_count,
            sm->min_pos[0], sm->min_pos[1], sm->min_pos[2],
            sm->max_pos[0], sm->max_pos[1], sm->max_pos[2]);
-        JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC3\"}", b + 1, sm->vert_count);
-        JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC2\"}", b + 2, sm->vert_count);
-        JP(",{\"bufferView\":%u,\"componentType\":5123,\"count\":%u,\"type\":\"VEC4\"}", b + 3, sm->vert_count);
-        JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC4\"}", b + 4, sm->vert_count);
-        JP(",{\"bufferView\":%u,\"componentType\":5123,\"normalized\":true,\"count\":%u,\"type\":\"VEC4\"}", b + 5, sm->vert_count);
-        JP(",{\"bufferView\":%u,\"componentType\":5125,\"count\":%u,\"type\":\"SCALAR\"}", b + 6, sm->idx_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC3\"}", acc_bv[ab + 1], sm->vert_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC2\"}", acc_bv[ab + 2], sm->vert_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5123,\"count\":%u,\"type\":\"VEC4\"}", acc_bv[ab + 3], sm->vert_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC4\"}", acc_bv[ab + 4], sm->vert_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5123,\"normalized\":true,\"count\":%u,\"type\":\"VEC4\"}", acc_bv[ab + 5], sm->vert_count);
+        JP(",{\"bufferView\":%u,\"componentType\":5125,\"count\":%u,\"type\":\"SCALAR\"}", acc_bv[ab + 6], sm->idx_count);
         for (int ti = 0; ti < NUM_MORPHS; ti++) {
             JP(",{\"bufferView\":%u,\"componentType\":5126,\"count\":%u,\"type\":\"VEC3\","
                "\"min\":[%.6f,%.6f,%.6f],\"max\":[%.6f,%.6f,%.6f]}",
-               b + 7 + (uint32_t)ti, sm->vert_count,
+               acc_bv[ab + 7 + (uint32_t)ti], sm->vert_count,
                mt_min[ei][ti][0], mt_min[ei][ti][1], mt_min[ei][ti][2],
                mt_max[ei][ti][0], mt_max[ei][ti][1], mt_max[ei][ti][2]);
         }
@@ -5695,7 +6179,7 @@ int main(int argc, char** argv) {
     }
 
     if (check_only) {
-        printf("[CELESTIA v1.5 CHECK OK] \"%s\" | height=%.2fm | layers=%u | palette=%u | back_motion=%s | hair_dE=%.3f\n",
+        printf("[CELESTIA v1.6 CHECK OK] \"%s\" | height=%.2fm | layers=%u | palette=%u | back_motion=%s | hair_dE=%.3f\n",
                ir.char_name, qlen_to_f32(ir.height_q), ir.layer_count, ir.palette_count,
                has_back_motion ? "yes" : "no", dE);
         free(file_buf);
@@ -5704,7 +6188,11 @@ int main(int argc, char** argv) {
 
     static CelMeshSoA mesh;
     static ObjBodyProfile obj_prof;
-    memset(&mesh, 0, sizeof(mesh));
+    mesh.total_verts = 0;
+    mesh.total_indices = 0;
+    mesh.submesh_count = 0;
+    memset(mesh.submeshes, 0, sizeof(mesh.submeshes));
+    mesh.obj_prof = NULL;
     memset(&obj_prof, 0, sizeof(obj_prof));
     mesh.char_height_m = qlen_to_f32(ir.height_q);
 
@@ -5849,7 +6337,7 @@ int main(int argc, char** argv) {
     double t_qa = bench_now_ms();
 
     double uv_pack_ms = 0.0;
-    if (!write_glb_binary(&mesh, ir.char_name, out_file, layer_mode, use_avx2, &uv_pack_ms)) {
+    if (!write_glb_binary(&mesh, &ir, ir.char_name, out_file, layer_mode, use_avx2, &uv_pack_ms)) {
         fprintf(stderr, "[CEL-ERR] Failed writing '%s'\n", out_file);
         free(file_buf);
         return 1;
@@ -5877,7 +6365,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    printf("[CELESTIA v1.5 OK] Compiled \"%s\" -> %s\n", ir.char_name, out_file);
+    printf("[CELESTIA v1.6 OK] Compiled \"%s\" -> %s\n", ir.char_name, out_file);
     printf("  Sub-meshes      : %u\n", mesh.submesh_count);
     printf("  Humanoid Joints : %d (52 VRM humanBones + 4 twist + 8 SpringBones)\n", NUM_JOINTS);
     printf("  Total Vertices  : %u\n", mesh.total_verts);

@@ -107,6 +107,98 @@ def _load_glb(path: Path) -> tuple[dict, bytes]:
     return gltf, bin_data
 
 
+def _srgb_u8_to_lin(u: int) -> float:
+    s = u / 255.0
+    return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+
+
+_U8_TO_LIN_LUT = [_srgb_u8_to_lin(i) for i in range(256)]
+
+
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    return b if pb <= pc else c
+
+
+def _decode_glb_png_rgb(gltf: dict, bin_data: bytes) -> tuple[int, int, list[float], list[float], list[float]] | None:
+    """Decode embedded RGB8/RGBA8 PNG from glTF images[0] using pure stdlib."""
+    images = gltf.get("images")
+    if not images:
+        return None
+    img = images[0]
+    bv_idx = img.get("bufferView")
+    if bv_idx is None:
+        return None
+    bv = gltf["bufferViews"][bv_idx]
+    off = bv.get("byteOffset", 0)
+    png = bin_data[off : off + bv["byteLength"]]
+    if len(png) < 24 or png[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos = 8
+    w = h = 0
+    ctype = 2
+    idat_parts = []
+    while pos + 8 <= len(png):
+        clen, tag = struct.unpack_from(">I4s", png, pos)
+        pos += 8
+        cdata = png[pos : pos + clen]
+        pos += clen + 4
+        if tag == b"IHDR":
+            w, h, bitd, ctype, _, _, _ = struct.unpack_from(">IIBBBBB", cdata, 0)
+            if bitd != 8 or ctype not in (2, 6):
+                return None
+        elif tag == b"IDAT":
+            idat_parts.append(cdata)
+        elif tag == b"IEND":
+            break
+    if w <= 0 or h <= 0 or not idat_parts:
+        return None
+    raw = zlib.decompress(b"".join(idat_parts))
+    bpp = 3 if ctype == 2 else 4
+    stride = w * bpp
+    prev = bytearray(stride)
+    u8_lin = _U8_TO_LIN_LUT
+    npx = w * h
+    tex_r = [0.0] * npx
+    tex_g = [0.0] * npx
+    tex_b = [0.0] * npx
+    rp = 0
+    for py in range(h):
+        ftype = raw[rp]
+        rp += 1
+        row = bytearray(raw[rp : rp + stride])
+        rp += stride
+        if ftype == 1:  # Sub
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:  # Up
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:  # Average
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:  # Paeth
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                up = prev[i]
+                ul = prev[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + _paeth(left, up, ul)) & 0xFF
+        prev = row
+        dst = py * w
+        for px in range(w):
+            si = px * bpp
+            tex_r[dst + px] = u8_lin[row[si]]
+            tex_g[dst + px] = u8_lin[row[si + 1]]
+            tex_b[dst + px] = u8_lin[row[si + 2]]
+    return (w, h, tex_r, tex_g, tex_b)
+
+
 def _load_prims(
     path: Path,
     bald_pass: bool = False,
@@ -115,6 +207,7 @@ def _load_prims(
     expr_weight: float = 1.0,
 ):
     gltf, bin_data = _load_glb(path)
+    atlas = _decode_glb_png_rgb(gltf, bin_data)
     cel_bounds = gltf.get("asset", {}).get("extras", {}).get("celestiaBounds")
     target_names: list[str] = gltf["meshes"][0].get("extras", {}).get("targetNames", [])
     expr_idx = -1
@@ -138,6 +231,9 @@ def _load_prims(
         pos, ap, _ = _read_flat_accessor(gltf, bin_data, attrs["POSITION"])
         nrm, _, _ = _read_flat_accessor(gltf, bin_data, attrs["NORMAL"])
         idx, _, _ = _read_flat_accessor(gltf, bin_data, p["indices"])
+        uvs = None
+        if "TEXCOORD_0" in attrs:
+            uvs, _, _ = _read_flat_accessor(gltf, bin_data, attrs["TEXCOORD_0"])
 
         # Apply VRM/glTF morph target deltas when an expression is requested
         if expr_idx >= 0:
@@ -166,18 +262,33 @@ def _load_prims(
             if col_nc >= 4:
                 col_a = [max(0.0, min(1.0, col_flat[i * col_nc + 3] * inv)) for i in range(vc)]
 
-        base = mat["pbrMetallicRoughness"]["baseColorFactor"][:3]
+        pmr = mat["pbrMetallicRoughness"]
+        has_tex = ("baseColorTexture" in pmr) and (atlas is not None)
+        extras_col = mat.get("extras", {}).get("celestiaBaseColor")
+        base_f = pmr["baseColorFactor"][:3]
+        base = extras_col[:3] if (extras_col and not has_tex) else base_f
         mtoon = mat.get("extensions", {}).get("VRMC_materials_mtoon")
-        shade = mtoon["shadeColorFactor"][:3] if mtoon else [c * 0.65 for c in base]
+        shade = mtoon["shadeColorFactor"][:3] if mtoon else [0.72, 0.70, 0.74]
         outline_col = mtoon.get("outlineColorFactor", [0.18, 0.16, 0.22])[:3] if mtoon else [0.18, 0.16, 0.22]
         lit_lin = (float(base[0]), float(base[1]), float(base[2]))
-        shd_lin = (float(shade[0]), float(shade[1]), float(shade[2]))
+        if has_tex:
+            shade_mul = (float(shade[0]), float(shade[1]), float(shade[2]))
+            shd_lin = shade_mul
+        else:
+            shade_mul = (
+                (float(shade[0]) / max(lit_lin[0], 0.03)) if lit_lin[0] > 0.03 else 0.72,
+                (float(shade[1]) / max(lit_lin[1], 0.03)) if lit_lin[1] > 0.03 else 0.72,
+                (float(shade[2]) / max(lit_lin[2], 0.03)) if lit_lin[2] > 0.03 else 0.72,
+            )
+            shd_lin = (float(shade[0]), float(shade[1]), float(shade[2]))
         ink_rgb = (_lin_to_u8(outline_col[0] * 0.85), _lin_to_u8(outline_col[1] * 0.85), _lin_to_u8(outline_col[2] * 0.85))
-        lit_rgb = (_lin_to_u8(base[0]), _lin_to_u8(base[1]), _lin_to_u8(base[2]))
+        lit_rgb = (_lin_to_u8(extras_col[0] if extras_col else base[0]),
+                   _lin_to_u8(extras_col[1] if extras_col else base[1]),
+                   _lin_to_u8(extras_col[2] if extras_col else base[2]))
         mn = ap.get("min")
         mx = ap.get("max")
-        prims.append((mname, pos, nrm, idx, col_r, col_g, col_b, col_a, lit_lin, shd_lin, lit_rgb, ink_rgb, mn, mx))
-    return prims, cel_bounds
+        prims.append((mname, pos, nrm, idx, col_r, col_g, col_b, col_a, lit_lin, shd_lin, lit_rgb, ink_rgb, mn, mx, uvs, has_tex, shade_mul))
+    return prims, cel_bounds, atlas
 
 
 def _scene_bounds(prims) -> tuple[float, float]:
@@ -203,8 +314,12 @@ def _scene_bounds(prims) -> tuple[float, float]:
 
 
 def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy: float, y_focus: float,
-                  sheet: bytearray, sheet_w: int, ox: int, oy: int, ssaa: int = 2) -> None:
-    hi = size * ssaa
+                  sheet: bytearray, sheet_w: int, ox: int, oy: int, ssaa: int = 2,
+                  atlas=None, out_h: int | None = None) -> None:
+    sw = size
+    sh = out_h if out_h is not None else size
+    hi_w = sw * ssaa
+    hi_h = sh * ssaa
     hi_scale = scale * ssaa
     hi_cx = cx * ssaa
     hi_cy = cy * ssaa
@@ -225,30 +340,38 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
     hz /= hl
 
     # Vertical studio gradient backdrop (#ECEFF6 -> #D8DDEA) for crisp pale/silver hair contrast
-    hi_buf = bytearray(hi * hi * 3)
-    inv_hm = 1.0 / max(1, hi - 1)
-    for py in range(hi):
+    hi_buf = bytearray(hi_w * hi_h * 3)
+    inv_hm = 1.0 / max(1, hi_h - 1)
+    for py in range(hi_h):
         t = py * inv_hm
         br = int(236.0 - 20.0 * t + 0.5)
         bg = int(239.0 - 18.0 * t + 0.5)
         bb = int(246.0 - 12.0 * t + 0.5)
-        row_px = bytes((br, bg, bb)) * hi
-        srow = py * hi * 3
-        hi_buf[srow : srow + hi * 3] = row_px
+        row_px = bytes((br, bg, bb)) * hi_w
+        srow = py * hi_w * 3
+        hi_buf[srow : srow + hi_w * 3] = row_px
 
-    zbuf = [-1e9] * (hi * hi)
-    mask = bytearray(hi * hi)
-    ow_buf = bytearray(hi * hi)  # 0..255 outline weight per pixel
-    ink_r_buf = bytearray(hi * hi)
-    ink_g_buf = bytearray(hi * hi)
-    ink_b_buf = bytearray(hi * hi)
+    zbuf = [-1e9] * (hi_w * hi_h)
+    mask = bytearray(hi_w * hi_h)
+    ow_buf = bytearray(hi_w * hi_h)  # 0..255 outline weight per pixel
+    ink_r_buf = bytearray(hi_w * hi_h)
+    ink_g_buf = bytearray(hi_w * hi_h)
+    ink_b_buf = bytearray(hi_w * hi_h)
 
     lut = _LIN_TO_U8_LUT
     lut_max = _LUT_MAX
     smoothstep = _smoothstep
     sqrt = math.sqrt
+    if atlas is not None:
+        tw_tex, th_tex, tex_r, tex_g, tex_b = atlas
+        tw_m1 = tw_tex - 1
+        th_m1 = th_tex - 1
+    else:
+        tw_tex = th_tex = tw_m1 = th_m1 = 0
+        tex_r = tex_g = tex_b = None
 
-    for mname, pos, nrm, idx, cr_arr, cg_arr, cb_arr, ca_arr, lit_lin, shd_lin, lit_rgb, ink_rgb, _, _ in prims:
+    for (mname, pos, nrm, idx, cr_arr, cg_arr, cb_arr, ca_arr, lit_lin, shd_lin,
+         lit_rgb, ink_rgb, _, _, uvs_arr, use_tex_prim, shade_mul) in prims:
         clean_name = mname[4:] if mname.startswith("Mat_") else mname
         is_iris = (clean_name == "Face_EyeIris")
         is_eye_other = (clean_name.startswith("Face_Eye") and not is_iris)
@@ -259,9 +382,11 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
         is_metal = ("GoldTrim" in clean_name) or ("CutoutTrim" in clean_name) or ("VisionFrame" in clean_name)
         is_gem = ("VisionGem" in clean_name)
         always_lit = is_eye_other or is_mouth_part
+        sample_tex = bool(use_tex_prim and uvs_arr is not None and tex_r is not None)
 
         lr, lg, lb = lit_lin
         sr, sg, sb = shd_lin
+        smr, smg, smb = shade_mul
         dr, dg, db = lr - sr, lg - sg, lb - sb
         ar_u8, ag_u8, ab_u8 = lit_rgb
         ir_u8, ig_u8, ib_u8 = ink_rgb
@@ -301,15 +426,20 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
             inv_area = 1.0 / area
 
             minx = max(0, int(math.floor(min(x0, x1, x2))))
-            maxx = min(hi - 1, int(math.ceil(max(x0, x1, x2))))
+            maxx = min(hi_w - 1, int(math.ceil(max(x0, x1, x2))))
             miny = max(0, int(math.floor(min(y0, y1, y2))))
-            maxy = min(hi - 1, int(math.ceil(max(y0, y1, y2))))
+            maxy = min(hi_h - 1, int(math.ceil(max(y0, y1, y2))))
             if minx > maxx or miny > maxy:
                 continue
 
             dw0_dx = (y1 - y2) * inv_area
             dw1_dx = (y2 - y0) * inv_area
             px0f = minx + 0.5
+
+            if sample_tex:
+                u0, v0 = uvs_arr[ia * 2], uvs_arr[ia * 2 + 1]
+                u1, v1 = uvs_arr[ib * 2], uvs_arr[ib * 2 + 1]
+                u2, v2 = uvs_arr[icv * 2], uvs_arr[icv * 2 + 1]
 
             if not always_lit:
                 n0x, n0y, n0z = nrm[a], nrm[a + 1], nrm[a + 2]
@@ -331,7 +461,7 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                 pyf = py + 0.5
                 w0 = ((x1 - px0f) * (y2 - pyf) - (x2 - px0f) * (y1 - pyf)) * inv_area
                 w1 = ((x2 - px0f) * (y0 - pyf) - (x0 - px0f) * (y2 - pyf)) * inv_area
-                zrow = py * hi
+                zrow = py * hi_w
                 srow = zrow * 3
 
                 for px in range(minx, maxx + 1):
@@ -348,15 +478,46 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                 ink_g_buf[zi] = ig_u8
                                 ink_b_buf[zi] = ib_u8
                                 si = srow + px * 3
+                                if sample_tex:
+                                    tu = w0 * u0 + w1 * u1 + w2 * u2
+                                    tv = w0 * v0 + w1 * v1 + w2 * v2
+                                    tx = int(tu * tw_m1 + 0.5)
+                                    ty = int(tv * th_m1 + 0.5)
+                                    if tx < 0: tx = 0
+                                    elif tx > tw_m1: tx = tw_m1
+                                    if ty < 0: ty = 0
+                                    elif ty > th_m1: ty = th_m1
+                                    ti_px = ty * tw_tex + tx
+                                    plr = tex_r[ti_px] * lr
+                                    plg = tex_g[ti_px] * lg
+                                    plb = tex_b[ti_px] * lb
+                                    psr = plr * smr
+                                    psg = plg * smg
+                                    psb = plb * smb
+                                else:
+                                    plr, plg, plb = lr, lg, lb
+                                    psr, psg, psb = sr, sg, sb
+
                                 if always_lit:
-                                    hi_buf[si] = ar_u8
-                                    hi_buf[si + 1] = ag_u8
-                                    hi_buf[si + 2] = ab_u8
+                                    if sample_tex:
+                                        hi_buf[si] = 0 if plr <= 0.0 else (255 if plr >= 1.0 else lut[int(plr * lut_max + 0.5)])
+                                        hi_buf[si + 1] = 0 if plg <= 0.0 else (255 if plg >= 1.0 else lut[int(plg * lut_max + 0.5)])
+                                        hi_buf[si + 2] = 0 if plb <= 0.0 else (255 if plb >= 1.0 else lut[int(plb * lut_max + 0.5)])
+                                    else:
+                                        hi_buf[si] = ar_u8
+                                        hi_buf[si + 1] = ag_u8
+                                        hi_buf[si + 2] = ab_u8
                                 elif is_iris:
-                                    # Jewel iris dome: dark upper limbus -> luminous lower crescent
+                                    # Textured concave jewel iris dome modulated by vertex lum/spec
                                     lum = w0 * ao0 + w1 * ao1 + w2 * ao2
                                     sp = w0 * a0 + w1 * a1 + w2 * a2
-                                    if lum < 0.55:
+                                    if sample_tex:
+                                        boost = 0.72 + 0.52 * lum
+                                        glow = 0.05 * max(0.0, lum - 0.55) * sp
+                                        cr = plr * boost + glow
+                                        cg = plg * boost + glow
+                                        cb = plb * boost + glow
+                                    elif lum < 0.55:
                                         kt = lum / 0.55
                                         cr = sr * 0.52 * (1.0 - kt) + lr * kt
                                         cg = sg * 0.52 * (1.0 - kt) + lg * kt
@@ -383,9 +544,14 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
 
                                     # Soft cel terminator
                                     toon = smoothstep(-0.04, 0.14, ndotl)
-                                    cr = sr + dr * toon
-                                    cg = sg + dg * toon
-                                    cb = sb + db * toon
+                                    if sample_tex:
+                                        cr = psr + (plr - psr) * toon
+                                        cg = psg + (plg - psg) * toon
+                                        cb = psb + (plb - psb) * toon
+                                    else:
+                                        cr = sr + dr * toon
+                                        cg = sg + dg * toon
+                                        cb = sb + db * toon
                                     if ndotl > 0.14:
                                         lift = 1.0 + 0.055 * (ndotl - 0.14)
                                         cr *= lift
@@ -402,9 +568,9 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                             gv = w0 * g0 + w1 * g1 + w2 * g2
                                             if gv > 0.52:
                                                 bm = min(1.0, (gv - 0.52) * 2.1)
-                                                cr += 0.095 * bm
-                                                cg -= 0.025 * bm
-                                                cb -= 0.020 * bm
+                                                cr += 0.075 * bm
+                                                cg -= 0.018 * bm
+                                                cb -= 0.014 * bm
 
                                     # Anisotropic Hair Angel-Ring highlight band
                                     elif is_hair:
@@ -445,29 +611,29 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                     w1 += dw1_dx
 
     # Crisp anti-aliased silhouette + internal depth-edge ink outlines at hi-res before 2x2 downsample
-    z_thresh = 0.045 * (hi / max(hi_scale, 1.0)) * 0.55
+    z_thresh = 0.045 * (hi_h / max(hi_scale, 1.0)) * 0.55
     if z_thresh < 0.042:
         z_thresh = 0.042
-    edge_buf = bytearray(hi * hi)
-    for py in range(1, hi - 1):
-        row = py * hi
-        for px in range(1, hi - 1):
+    edge_buf = bytearray(hi_w * hi_h)
+    for py in range(1, hi_h - 1):
+        row = py * hi_w
+        for px in range(1, hi_w - 1):
             idx_p = row + px
             if mask[idx_p] == 0:
-                if mask[idx_p - 1] or mask[idx_p + 1] or mask[idx_p - hi] or mask[idx_p + hi]:
+                if mask[idx_p - 1] or mask[idx_p + 1] or mask[idx_p - hi_w] or mask[idx_p + hi_w]:
                     edge_buf[idx_p] = 1
             elif ow_buf[idx_p] > 40:
                 zc = zbuf[idx_p]
                 if (zbuf[idx_p - 1] - zc > z_thresh and ow_buf[idx_p - 1] > 40) or \
                    (zbuf[idx_p + 1] - zc > z_thresh and ow_buf[idx_p + 1] > 40) or \
-                   (zbuf[idx_p - hi] - zc > z_thresh and ow_buf[idx_p - hi] > 40) or \
-                   (zbuf[idx_p + hi] - zc > z_thresh and ow_buf[idx_p + hi] > 40):
+                   (zbuf[idx_p - hi_w] - zc > z_thresh and ow_buf[idx_p - hi_w] > 40) or \
+                   (zbuf[idx_p + hi_w] - zc > z_thresh and ow_buf[idx_p + hi_w] > 40):
                     edge_buf[idx_p] = 2
 
-    for py in range(1, hi - 1):
-        row = py * hi
+    for py in range(1, hi_h - 1):
+        row = py * hi_w
         srow = row * 3
-        for px in range(1, hi - 1):
+        for px in range(1, hi_w - 1):
             idx_p = row + px
             ev = edge_buf[idx_p]
             if ev == 1:
@@ -484,11 +650,11 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
 
     # 2x2 box-filter downsample into final sheet tile
     if ssaa == 2:
-        for py in range(size):
-            r0 = (py * 2) * hi * 3
-            r1 = r0 + hi * 3
+        for py in range(sh):
+            r0 = (py * 2) * hi_w * 3
+            r1 = r0 + hi_w * 3
             drow = ((oy + py) * sheet_w + ox) * 3
-            for px in range(size):
+            for px in range(sw):
                 p0 = px * 6
                 p1 = p0 + 3
                 di = drow + px * 3
@@ -496,10 +662,10 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                 sheet[di + 1] = (hi_buf[r0 + p0 + 1] + hi_buf[r0 + p1 + 1] + hi_buf[r1 + p0 + 1] + hi_buf[r1 + p1 + 1]) >> 2
                 sheet[di + 2] = (hi_buf[r0 + p0 + 2] + hi_buf[r0 + p1 + 2] + hi_buf[r1 + p0 + 2] + hi_buf[r1 + p1 + 2]) >> 2
     else:
-        for py in range(size):
-            srow = py * hi * 3
+        for py in range(sh):
+            srow = py * hi_w * 3
             drow = ((oy + py) * sheet_w + ox) * 3
-            sheet[drow : drow + size * 3] = hi_buf[srow : srow + size * 3]
+            sheet[drow : drow + sw * 3] = hi_buf[srow : srow + sw * 3]
 
 
 def render_turnaround(
@@ -511,7 +677,7 @@ def render_turnaround(
     expression: str | None = None,
     expr_weight: float = 1.0,
 ) -> Path:
-    prims, cel_bounds = _load_prims(
+    prims, cel_bounds, atlas = _load_prims(
         in_path,
         bald_pass=bald_pass,
         hair_only=hair_only,
@@ -529,7 +695,7 @@ def render_turnaround(
     scale = (tile_size * 0.90) / span
     for i, yaw in enumerate((0.0, 90.0, -90.0, 180.0)):
         _raster_scene(prims, yaw, tile_size, scale, tile_size * 0.5, tile_size * 0.5, y_focus,
-                      sheet, w, (i % 2) * tile_size, (i // 2) * tile_size)
+                      sheet, w, (i % 2) * tile_size, (i // 2) * tile_size, atlas=atlas)
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
 
@@ -561,10 +727,10 @@ def render_face_closeup(
     expression: str | None = None,
     expr_weight: float = 1.0,
 ) -> Path:
-    prims, cel_bounds = _load_prims(in_path, expression=expression, expr_weight=expr_weight)
+    prims, cel_bounds, atlas = _load_prims(in_path, expression=expression, expr_weight=expr_weight)
     y_focus, scale = _face_camera(prims, cel_bounds, size)
     sheet = bytearray([232] * (size * size * 3))
-    _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0)
+    _raster_scene(prims, 0.0, size, scale, size * 0.5, size * 0.54, y_focus, sheet, size, 0, 0, atlas=atlas)
     _write_png_rgb(out_png, size, size, sheet)
     return out_png
 
@@ -580,13 +746,49 @@ def render_expression_sheet(in_path: Path, out_png: Path, tile_size: int = 384) 
         ("HAPPY", "happy", 1.0),
     )
     for i, (label, expr_name, weight) in enumerate(panels):
-        prims, cel_bounds = _load_prims(in_path, expression=expr_name, expr_weight=weight)
+        prims, cel_bounds, atlas = _load_prims(in_path, expression=expr_name, expr_weight=weight)
         y_focus, scale = _face_camera(prims, cel_bounds, tile_size)
         ox = (i % 2) * tile_size
         oy = (i // 2) * tile_size
         _raster_scene(prims, 0.0, tile_size, scale, tile_size * 0.5, tile_size * 0.54, y_focus,
-                      sheet, w, ox, oy)
+                      sheet, w, ox, oy, atlas=atlas)
         _draw_label(sheet, w, ox + 10, oy + 10, label, (240, 244, 255))
+    _write_png_rgb(out_png, w, h, sheet)
+    return out_png
+
+
+def render_hero_card(in_path: Path, out_png: Path, panel_w: int = 480, panel_h: int = 540) -> Path:
+    """Render a 960x540 (2x2 SSAA) dual-panel 3/4 HoYoverse hero showcase card."""
+    prims, cel_bounds, atlas = _load_prims(in_path)
+    if cel_bounds and "minY" in cel_bounds and "maxY" in cel_bounds:
+        min_y, max_y = float(cel_bounds["minY"]), float(cel_bounds["maxY"])
+    else:
+        min_y, max_y = _scene_bounds(prims)
+    span = max(1.78, (max_y - min_y) * 1.08)
+    y_full = 0.5 * (min_y + max_y)
+    scale_full = (panel_h * 0.90) / span
+
+    w, h = panel_w * 2, panel_h
+    sheet = bytearray([232] * (w * h * 3))
+    # Left panel: 3/4 full-body hero view (yaw=26 deg)
+    _raster_scene(prims, 26.0, panel_w, scale_full, panel_w * 0.5, panel_h * 0.50, y_full,
+                  sheet, w, 0, 0, ssaa=2, atlas=atlas, out_h=panel_h)
+    _draw_label(sheet, w, 12, 12, "3_4_HERO", (240, 244, 255))
+
+    # Right panel: 3/4 portrait close-up (yaw=16 deg)
+    y_face, scale_face = _face_camera(prims, cel_bounds, panel_w)
+    _raster_scene(prims, 16.0, panel_w, scale_face * 0.98, panel_w * 0.5, panel_h * 0.56, y_face - 0.015,
+                  sheet, w, panel_w, 0, ssaa=2, atlas=atlas, out_h=panel_h)
+    _draw_label(sheet, w, panel_w + 12, 12, "3_4_PORTRAIT", (240, 244, 255))
+
+    # Subtle 2px vertical divider between panels
+    for py in range(h):
+        for dx in (-1, 0):
+            i = (py * w + panel_w + dx) * 3
+            sheet[i] = 198
+            sheet[i + 1] = 204
+            sheet[i + 2] = 218
+
     _write_png_rgb(out_png, w, h, sheet)
     return out_png
 
@@ -738,7 +940,8 @@ def render_uv_atlas(in_path: Path, out_png: Path, size: int = 1024) -> Path:
             continue
         mat = gltf["materials"][p["material"]]
         mname = mat["name"]
-        base = mat["pbrMetallicRoughness"]["baseColorFactor"][:3]
+        extras_col = mat.get("extras", {}).get("celestiaBaseColor")
+        base = extras_col[:3] if extras_col else mat["pbrMetallicRoughness"]["baseColorFactor"][:3]
         raw_rgb = (_lin_to_u8(base[0]), _lin_to_u8(base[1]), _lin_to_u8(base[2]))
         tint = _boost_tint(raw_rgb)
         uvs, _, _ = _read_flat_accessor(gltf, bin_data, attrs["TEXCOORD_0"])
@@ -842,6 +1045,7 @@ def main() -> None:
     ap.add_argument("--expression", type=str, default=None, help="Optional VRM expression preset (blink|aa|ih|ou|happy)")
     ap.add_argument("--weight", type=float, default=1.0, help="Expression morph weight (default: 1.0)")
     ap.add_argument("--expr-sheet", type=Path, default=None, help="Optional 768x768 (2x2) expression sheet PNG")
+    ap.add_argument("--hero", type=Path, default=None, help="Optional 960x540 dual-panel 3/4 hero showcase card PNG")
     ap.add_argument("--bald-pass", action="store_true")
     ap.add_argument("--hair-only-pass", action="store_true")
     args = ap.parse_args()
@@ -855,6 +1059,9 @@ def main() -> None:
         expr_weight=args.weight,
     )
     print(f"[CELESTIA TURNAROUND OK] Rendered 4-view sheet -> {out}")
+    if args.hero:
+        render_hero_card(args.input, args.hero, panel_w=480, panel_h=540)
+        print(f"[CELESTIA HERO OK] Rendered 3/4 hero showcase card -> {args.hero}")
     if args.closeup:
         render_face_closeup(
             args.input,
