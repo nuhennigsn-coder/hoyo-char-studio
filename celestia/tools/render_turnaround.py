@@ -595,8 +595,8 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
         is_skin = clean_name in ("Head_AnimeFace", "Body_AnimeSkin")
         is_head_skin = (clean_name == "Head_AnimeFace")
         is_hair = (clean_name == "Hair_StrandField")
-        is_metal = ("GoldTrim" in clean_name) or ("CutoutTrim" in clean_name) or ("VisionFrame" in clean_name)
-        is_gem = ("VisionGem" in clean_name)
+        is_metal = ("GoldTrim" in clean_name) or ("CutoutTrim" in clean_name) or ("VisionFrame" in clean_name) or ("HeadwearCrown" in clean_name) or ("Neckwear_GoldTrim" in clean_name)
+        is_gem = ("VisionGem" in clean_name) or ("HeadwearGem" in clean_name) or ("Neckwear_Gem" in clean_name)
         always_lit = is_eye_other or is_mouth_part
         sample_tex = bool(use_tex_prim and uvs_arr is not None and tex_r is not None)
 
@@ -811,6 +811,14 @@ def _raster_scene(prims, yaw_deg: float, size: int, scale: float, cx: float, cy:
                                         cr = cr * 1.15 + 0.12 * fres
                                         cg = cg * 1.15 + 0.12 * fres
                                         cb = cb * 1.15 + 0.14 * fres
+
+                                    # Subtle Fresnel silhouette rim light on non-skin surfaces
+                                    if not is_skin and not is_gem:
+                                        rim = smoothstep(0.70, 0.93, 1.0 - max(0.0, nz)) * smoothstep(-0.05, 0.45, ny)
+                                        if rim > 0.005:
+                                            cr += 0.075 * rim
+                                            cg += 0.080 * rim
+                                            cb += 0.095 * rim
 
                                     # COLOR_0 AO modulation (R channel)
                                     if has_r:

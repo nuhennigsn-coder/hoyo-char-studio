@@ -48,9 +48,11 @@ character "AAA_Dendro_Alchemist_v12" {
             length: natural_waist
             accessory_at(0.1): ribbon_bow(color: palette.secondary, scale: 0.5)
         }
+        headwear { type: star_hairclip(color: palette.gold, gem_color: #4DFF91) }
     }
 
     outfit {
+        neckwear { type: alchemist_cravat(color: palette.secondary, gem_color: #4DFF91) }
         layer 1 "ivory_bodice" {
             type: wrap_bodice(top: sweetheart, bottom: natural_waist)
             material: silk(color: palette.ivory, outline: #5C4033)

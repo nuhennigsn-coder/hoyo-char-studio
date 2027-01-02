@@ -50,9 +50,11 @@ character "Astral_Hydro_Sovereign_v14" {
             length: natural_waist
             accessory_at(0.1): ribbon_bow(color: palette.hydro_azure, scale: 0.5)
         }
+        headwear { type: archon_tiara(color: palette.gold_regalia, gem_color: palette.astral_cyan) }
     }
 
     outfit {
+        neckwear { type: silk_choker(color: palette.abyss_navy, gem_color: palette.astral_cyan) }
         layer 1 "ivory_bodice" {
             type: wrap_bodice(top: sweetheart, bottom: natural_waist)
             material: silk(color: palette.ivory_silk, lining_color: palette.lining_indigo)

@@ -28,9 +28,11 @@ character "Cryo_Archon_Duelist" {
         side_locks { length: mid_chest taper: sharp_point }
         ahoge { height: 7cm curl: 35deg }
         back_mass { style: twin_tails length: hip_level spread: 0.65 }
+        headwear { type: star_hairclip(color: palette.silver, gem_color: palette.cryo_iris) }
     }
 
     outfit {
+        neckwear { type: silk_choker(color: palette.midnight, gem_color: palette.cryo_iris) }
         layer 1 "frost_bodice" {
             type: wrap_bodice(top: sweetheart, bottom: natural_waist)
             material: silk(color: palette.ice_white)

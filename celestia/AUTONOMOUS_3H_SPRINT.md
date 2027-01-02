@@ -1,0 +1,59 @@
+# CelestiaDSL — Sprint Autónomo de 3 Horas (`v1.8` → `v2.6`)
+
+> Ventana activa: **2027-01-02 11:15 UTC → 2027-01-02 14:15 UTC** (cron cada 20 min, `resume_current_conversation=true`).
+> Regla de ejecución por turno: leer este archivo, tomar la **primera wave `[ ]`**, implementarla de punta a punta, verificar compilación + QA + renders PNG vía `view_file`, marcarla `[x]` con métricas reales, hacer `git commit` + `git push origin main`, y reportar en español.
+> **Restricciones permanentes:** No borrar `/tmp/anime_assets/`. No intercalar llamadas `begin_submesh` en `celc.c`. No commitear binarios `.vrm`/`.glb`/`.spv` ni `celestia/out/`. Preservar determinismo `BLAKE3` (`GOAL_3`).
+
+---
+
+## Backlog de Waves
+
+- [x] **Wave 1 (`v1.8`) — Headwear + Neckwear + Fresnel Rim + Sleeve/Swallowtail Fixes**
+  - `headwear` (`archon_tiara`, `star_hairclip`) anclado rígidamente a `J_HEAD`.
+  - `neckwear` (`silk_choker`, `alchemist_cravat`) anclado rígidamente a `J_NECK`.
+  - Fix de poke-through en `Sleeves` (A-pose bicep blend idéntico a `Body_AnimeSkin`, radio base `0.0246f`).
+  - Fix de continuidad en `swallowtail_back_envelope_z` (`smoothstepf` desde `s_sk = 0`).
+  - Fresnel silhouette rim light en `render_turnaround.py` + `64×64` iris LUT + sombra de flequillo en atlas.
+  - Sincronizado en `.cel`, `.json`, `celestia_gen.gbnf`, `celestia_gen.schema.json` y `PROMPT_KIT.md`.
+  - **QA verificado:** `50/50` ASan+UBSan (`crashes=0`), `7/7 Goals`, `15/15` en 6 targets (`43900` / `44044` / `42825` / `43704` / `46789` / `49357` tris), `ir_blake3=cef05922d7531022...`, `out_blake3=bb48c1c219834ee7...`, `avx2+fma=23.32ms`, 6 PNGs `v18_*.png` inspeccionados.
+
+- [ ] **Wave 2 (`v1.9`) — Auditoría Expandida: 15 → 18 Gates Cuantitativos**
+  - Añadir a `celestia/tools/cel_audit.py`:
+    1. `GATE_POSE_SLEEVE_CLEARANCE` (clearances reales en pose A/idle entre `Body_AnimeSkin` y `Sleeves_*`).
+    2. `GATE_UV_STRETCH_L2` (distorsión areal/angular UV `< 8%` en ropa visible).
+    3. `GATE_SILHOUETTE_SYMMETRY` (simetría bilateral X dentro de tolerancia en partes marcadas como simétricas).
+  - Verificar y ajustar la holgura de `swallowtail_back_envelope_z` detrás de faldas plisadas con `flare >= 0.60` en vista de perfil lateral (`±90°`).
+  - Actualizar `run_v14_goals_qa.py` y verificar `18/18` en todos los targets.
+
+- [ ] **Wave 3 (`v2.0`) — Iluminación SDF Facial de 16 bits Acoplada**
+  - Integrar la lectura del mapa **16-bit Linear Face SDF** embebido en el glTF (`images[1]`) dentro de `celestia/tools/render_turnaround.py`.
+  - Añadir flag `--sdf-turntable <out.png>` (tira horizontal de ángulos de sol `-60°, -30°, 0°, +30°, +60°` mostrando el barrido limpio de sombra facial estilo HoYoverse).
+  - Verificar ausencia de islas huérfanas y transición monótona en mejilla/puente nasal.
+
+- [ ] **Wave 4 (`v2.1`) — Nuevas Primitivas de Sastrería AAA (`layered_ruffle_skirt`, `epaulet_pauldrons`, `waist_corset_belt`)**
+  - Implementar los 3 bloques nuevos en `celc.c` (parser `.cel`, parser JSON, emisor canónico, constructores 3D sin intercalar submeshes, auto-skinning rígido/elástico).
+  - Sincronizar en `emit_dual_schemas` (`.gbnf` + `.schema.json`) y `PROMPT_KIT.md`.
+  - Verificar `18/18` gates y `7/7 Goals` + renders PNG de showcase.
+
+- [ ] **Wave 5 (`v2.2`) — 2 Nuevos Personajes Insignia (8 Targets Verificados)**
+  - Crear `celestia/examples/pyro_valkyrie_lancer.cel` (usando `epaulet_pauldrons`, `waist_corset_belt`, `archon_tiara`, `silk_choker`).
+  - Crear `celestia/examples/anemo_wandering_bard.cel` (usando `layered_ruffle_skirt`, `alchemist_cravat`, `star_hairclip`).
+  - Verificar `18/18` gates en los 8 targets y renderizar sus Hero Cards + Turnaround.
+
+- [ ] **Wave 6 (`v2.3`) — Presets de Poses de Acción + Drapeado `VRMC_springBone`**
+  - Añadir `--pose=idle|combat_ready|casting_ult|wind_stride` en `render_turnaround.py` sobre FK+LBS de 64 huesos.
+  - Añadir desplazamiento secundario determinista por gravedad/viento para cadenas `VRMC_springBone` (trenza, twin-tails, swallowtails, capa).
+  - Renderizar lámina comparativa de 4 poses y verificar `0` clipping severo.
+
+- [ ] **Wave 7 (`v2.4`) — Aceleración Sub-12ms (AVX2 + Serializador JSON Rápido)**
+  - Optimizar cuantización de posiciones/normales con AVX2/FMA donde aplique y reemplazar formateo lento en `write_glb_binary` por escritor entero-a-ASCII rápido.
+  - Medir antes/después con `--bench` (5 corridas medianas) preservando `BLAKE3` idéntico (`0` bits de diferencia).
+
+- [ ] **Wave 8 (`v2.5`) — Bucle Autónomo `AI-Repair` + MCP Self-Healing QA**
+  - Crear `celestia/tests/run_ai_repair_loop_qa.py` con 25 borradores `.cel` rotos a propósito.
+  - Verificar que el diagnóstico de 1 línea `[CEL-ERR ...]` permita reparar 25/25 borradores hacia VRM válido con `18/18` gates aprobados.
+
+- [ ] **Wave 9 (`v2.6`) — Guía Maestra `GUIDE_AAA.md` + Galería Final y Cierre 100% Verde**
+  - Consolidar documentación técnica en `celestia/GUIDE_AAA.md`.
+  - Crear artifact final en español con galería de renders, tabla evolutiva `v1.4` → `v2.6` y checklist 100% verde.
+  - Limpiar temporales y dejar `origin/main` completamente limpio.
