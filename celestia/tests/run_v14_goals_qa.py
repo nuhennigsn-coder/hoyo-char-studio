@@ -107,17 +107,18 @@ def main() -> None:
                 acmd.append("--base-mesh")
             res_a = _run(acmd, check=False)
             ok_a = res_a.returncode == 0
-            if not ok_a:
-                g2_ok = False
             m_tri = re.search(r"total_tris=(\d+)", res_a.stdout)
             tris = int(m_tri.group(1)) if m_tri else -1
             m_res = re.search(r"\((\d+/\d+)\)", res_a.stdout)
             score = m_res.group(1) if m_res else "?"
+            ok_18 = ok_a and (score == "18/18")
+            if not ok_18:
+                g2_ok = False
             g2_details.append(f"{name}={score}({tris}t)")
-            print(f"  [{'PASS' if ok_a else 'FAIL'}] {name}: {score}, tris={tris}")
-            if not ok_a:
+            print(f"  [{'PASS' if ok_18 else 'FAIL'}] {name}: {score}, tris={tris}")
+            if not ok_18:
                 print(res_a.stdout)
-        summary.append(("GOAL_2_ZERO_GARBAGE_15GATES", g2_ok, ", ".join(g2_details)))
+        summary.append(("GOAL_2_ZERO_GARBAGE_18GATES", g2_ok, ", ".join(g2_details)))
 
         # ---- GOAL 3: Bit-Exact Determinism (.cel vs --emit-json round-trip, BLAKE3) ----
         hydro_cel = ROOT / "examples" / "astral_hydro_sovereign_v14.cel"

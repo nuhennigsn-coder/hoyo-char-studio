@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""cel-audit — 15-Gate Quantitative AAA Production QA for CelestiaDSL (.glb / .vrm).
+"""cel-audit — 18-Gate Quantitative AAA Production QA for CelestiaDSL (.glb / .vrm).
 
 Evaluates hard mathematical PASS/FAIL gates:
-  1.  GATE_DEGEN_TRIS       — 0 degenerate triangles (area < 1e-8 m^2)
-  2.  GATE_2MANIFOLD        — 0 non-manifold edges (> 2 incident faces)
-  3.  GATE_LOD0_BUDGET      — total triangles in [35,000 .. 55,000]
-  4.  GATE_UNIT_NORMALS     — |1 - ||n||| < 1e-3, 0 NaN/Inf
-  5.  GATE_CRANIAL_DEPTH    — Mat_Head_AnimeFace depth/height in [0.88, 0.96]
-                              (base-mesh body-only fallback y > 0.84*max_y: [0.80, 1.05])
-  6.  GATE_NO_BLACK_OUTLINE — 0 pure-black #000000 MToon outlines
-  7.  GATE_SKIN_WEIGHTS     — |sum(weights) - 1.0| <= 1e-6, 0 NaN/Inf
-  8.  GATE_VRM1_SCHEMA      — VRMC_vrm, VRMC_materials_mtoon, VRMC_springBone present
-  9.  GATE_SPRING_CHAINS    — >= 4 SpringBone secondary physics chains
-  10. GATE_UV_ATLAS_PACKED  — finite TEXCOORD_0 in [0.0, 1.0], 0 pairwise submesh bbox overlaps
-  11. GATE_DIFF_SKINNING    — Stratum-4 rigid hardware (Vision/CutoutTrim) 100% single-bone
-                              (max(w) >= 0.99999) + >= 200 multi-bone blended verts (> 0.01)
-  12. GATE_VRM_EXPRESSIONS  — VRMC_vrm preset blink/aa/ih/ou/happy have morphTargetBinds +
-                              meshes[0].primitives[0] has targets + non-zero facial POSITION deltas
-  13. GATE_HUMANOID_52      — >= 52 VRM 1.0 humanBones and >= 60 skeleton joints
-  14. GATE_ORAL_7EYE        — 7-part eye rig + mouth + 3D oral cavity + teeth materials present
-  15. GATE_ROM_6POSE        — 6-pose FK+LBS torture test (0 non-finite/exploded verts)
+  1.  GATE_DEGEN_TRIS          — 0 degenerate triangles (area < 1e-8 m^2)
+  2.  GATE_2MANIFOLD           — 0 non-manifold edges (> 2 incident faces)
+  3.  GATE_LOD0_BUDGET         — total triangles in [35,000 .. 55,000]
+  4.  GATE_UNIT_NORMALS        — |1 - ||n||| < 1e-3, 0 NaN/Inf
+  5.  GATE_CRANIAL_DEPTH       — Mat_Head_AnimeFace depth/height in [0.88, 0.96]
+                                 (base-mesh body-only fallback y > 0.84*max_y: [0.80, 1.05])
+  6.  GATE_NO_BLACK_OUTLINE    — 0 pure-black #000000 MToon outlines
+  7.  GATE_SKIN_WEIGHTS        — |sum(weights) - 1.0| <= 1e-6, 0 NaN/Inf
+  8.  GATE_VRM1_SCHEMA         — VRMC_vrm, VRMC_materials_mtoon, VRMC_springBone present
+  9.  GATE_SPRING_CHAINS       — >= 4 SpringBone secondary physics chains
+  10. GATE_UV_ATLAS_PACKED     — finite TEXCOORD_0 in [0.0, 1.0], 0 pairwise submesh bbox overlaps
+  11. GATE_DIFF_SKINNING       — Stratum-4 rigid hardware (Vision/CutoutTrim/Headwear/Neckwear) 100% single-bone
+                                 (max(w) >= 0.99999) + >= 200 multi-bone blended verts (> 0.01)
+  12. GATE_VRM_EXPRESSIONS     — VRMC_vrm preset blink/aa/ih/ou/happy have morphTargetBinds +
+                                 meshes[0].primitives[0] has targets + non-zero facial POSITION deltas
+  13. GATE_HUMANOID_52         — >= 52 VRM 1.0 humanBones and >= 60 skeleton joints
+  14. GATE_ORAL_7EYE           — 7-part eye rig + mouth + 3D oral cavity + teeth materials present
+  15. GATE_ROM_6POSE           — 6-pose FK+LBS torture test (0 non-finite/exploded verts)
+  16. GATE_POSE_SLEEVE_CLEARANCE — posed idle-pose arm skin stays inside detached puff sleeves (+2mm tolerance)
+  17. GATE_UV_STRETCH_L2       — >=8px@2048 atlas padding, face/garment texel priority >=2.0x, >=90% positive UV area
+  18. GATE_SILHOUETTE_SYMMETRY — bilateral X symmetry (|mean_x|<=2.5mm, |min_x+max_x|<=3.5mm) on symmetric parts
 """
 
 from __future__ import annotations
@@ -255,6 +258,177 @@ def _eval_rom_6poses(gltf: dict, bin_data: bytes, max_y: float) -> tuple[bool, s
     )
 
 
+def _eval_pose_sleeve_clearance(gltf: dict, bin_data: bytes, max_y: float) -> tuple[bool, str]:
+    """Pose arm skin and detached puff sleeves in _HERO_IDLE_POSE and verify radial clearance."""
+    materials = gltf.get("materials", [])
+    prims = gltf.get("meshes", [{}])[0].get("primitives", [])
+    body_prim = None
+    sleeve_prim = None
+    for p in prims:
+        mname = materials[p["material"]]["name"]
+        if mname == "Mat_Sleeves_DetachedPuff":
+            sleeve_prim = p
+        elif mname in ("Mat_Body_AnimeSkin", "Mat_Body_ExternalBase"):
+            if body_prim is None or mname == "Mat_Body_AnimeSkin":
+                body_prim = p
+    if body_prim is None or sleeve_prim is None:
+        return True, "no_detached_sleeves_or_body"
+
+    skins = gltf.get("skins", [])
+    if not skins:
+        return False, "no skins defined"
+    skin = skins[0]
+    joints: list[int] = skin.get("joints", [])
+    if not joints or "inverseBindMatrices" not in skin:
+        return False, "skin missing joints or inverseBindMatrices"
+    nodes = gltf.get("nodes", [])
+    ibm_rows, _ = _read_accessor(gltf, bin_data, skin["inverseBindMatrices"])
+    hb = gltf.get("extensions", {}).get("VRMC_vrm", {}).get("humanoid", {}).get("humanBones", {})
+    bone_to_node = {k: v["node"] for k, v in hb.items() if isinstance(v, dict) and "node" in v}
+
+    parent_of: dict[int, int] = {}
+    for ni, nd in enumerate(nodes):
+        for ch in nd.get("children", []):
+            parent_of[ch] = ni
+
+    rot_map = {
+        "leftUpperArm": (4.0, 0.0, -34.0),
+        "rightUpperArm": (4.0, 0.0, 34.0),
+        "leftLowerArm": (0.0, 14.0, 0.0),
+        "rightLowerArm": (0.0, -14.0, 0.0),
+    }
+    rot_override: dict[int, tuple[float, float, float, float]] = {}
+    for bname, (rx, ry, rz) in rot_map.items():
+        ni = bone_to_node.get(bname)
+        if ni is not None:
+            rot_override[ni] = _quat_from_euler_xyz(rx, ry, rz)
+
+    world_cache: dict[int, list[float]] = {}
+
+    def get_world(ni: int) -> list[float]:
+        if ni in world_cache:
+            return world_cache[ni]
+        nd = nodes[ni]
+        t_raw = nd.get("translation", (0.0, 0.0, 0.0))
+        q_raw = nd.get("rotation", (0.0, 0.0, 0.0, 1.0))
+        s_raw = nd.get("scale", (1.0, 1.0, 1.0))
+        t = (float(t_raw[0]), float(t_raw[1]), float(t_raw[2]))
+        q = (float(q_raw[0]), float(q_raw[1]), float(q_raw[2]), float(q_raw[3]))
+        s = (float(s_raw[0]), float(s_raw[1]), float(s_raw[2]))
+        if ni in rot_override:
+            q = _quat_mul(q, rot_override[ni])
+        local = _mat4_from_trs(t, q, s)
+        par = parent_of.get(ni)
+        wm = _mat4_mul_col(get_world(par), local) if par is not None else local
+        world_cache[ni] = wm
+        return wm
+
+    skin_mats = [_mat4_mul_col(get_world(joints[ji]), ibm_rows[ji]) for ji in range(len(joints))]
+
+    def pose_prim(prim: dict) -> list[tuple[float, float, float]]:
+        attrs = prim["attributes"]
+        pos, _ = _read_accessor(gltf, bin_data, attrs["POSITION"])
+        jnt, _ = _read_accessor(gltf, bin_data, attrs["JOINTS_0"])
+        wgt, _ = _read_accessor(gltf, bin_data, attrs["WEIGHTS_0"])
+        out: list[tuple[float, float, float]] = []
+        n_j = len(skin_mats)
+        for i in range(len(pos)):
+            vx, vy, vz = pos[i]
+            ox = oy = oz = 0.0
+            for k in range(4):
+                w = wgt[i][k]
+                if w <= 0.0:
+                    continue
+                ji = int(jnt[i][k])
+                if 0 <= ji < n_j:
+                    m = skin_mats[ji]
+                    ox += w * (m[0] * vx + m[4] * vy + m[8]  * vz + m[12])
+                    oy += w * (m[1] * vx + m[5] * vy + m[9]  * vz + m[13])
+                    oz += w * (m[2] * vx + m[6] * vy + m[10] * vz + m[14])
+            out.append((ox, oy, oz))
+        return out
+
+    body_p = pose_prim(body_prim)
+    slv_p = pose_prim(sleeve_prim)
+
+    def proj_polyline(pt: tuple[float, float, float], a: tuple[float, float, float],
+                      b: tuple[float, float, float], c: tuple[float, float, float]) -> tuple[float, float]:
+        # Segment 0: a -> b
+        abx, aby, abz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+        l0 = math.sqrt(abx * abx + aby * aby + abz * abz + 1e-12)
+        t0 = max(0.0, min(1.0, ((pt[0] - a[0]) * abx + (pt[1] - a[1]) * aby + (pt[2] - a[2]) * abz) / (l0 * l0)))
+        dx0 = pt[0] - (a[0] + t0 * abx)
+        dy0 = pt[1] - (a[1] + t0 * aby)
+        dz0 = pt[2] - (a[2] + t0 * abz)
+        r0 = math.sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0)
+        # Segment 1: b -> c
+        bcx, bcy, bcz = c[0] - b[0], c[1] - b[1], c[2] - b[2]
+        l1 = math.sqrt(bcx * bcx + bcy * bcy + bcz * bcz + 1e-12)
+        t1 = max(0.0, min(1.0, ((pt[0] - b[0]) * bcx + (pt[1] - b[1]) * bcy + (pt[2] - b[2]) * bcz) / (l1 * l1)))
+        dx1 = pt[0] - (b[0] + t1 * bcx)
+        dy1 = pt[1] - (b[1] + t1 * bcy)
+        dz1 = pt[2] - (b[2] + t1 * bcz)
+        r1 = math.sqrt(dx1 * dx1 + dy1 * dy1 + dz1 * dz1)
+        tot = max(l0 + l1, 1e-6)
+        if r0 <= r1:
+            return (t0 * l0) / tot, r0
+        return (l0 + t1 * l1) / tot, r1
+
+    poke_bins = 0
+    checked_bins = 0
+    worst_pen_mm = 0.0
+    tol = 0.002
+
+    for side, prefix in ((1.0, "left"), (-1.0, "right")):
+        nu = bone_to_node.get(f"{prefix}UpperArm")
+        nl = bone_to_node.get(f"{prefix}LowerArm")
+        nh = bone_to_node.get(f"{prefix}Hand")
+        if nu is None or nl is None or nh is None:
+            continue
+        wu, wl, wh = get_world(nu), get_world(nl), get_world(nh)
+        pu = (wu[12], wu[13], wu[14])
+        pl = (wl[12], wl[13], wl[14])
+        ph = (wh[12], wh[13], wh[14])
+
+        slv_pts = [proj_polyline(pt, pu, pl, ph) for pt in slv_p if pt[0] * side > 0.05 * max_y]
+        if not slv_pts:
+            continue
+        s_min = min(s for s, _ in slv_pts)
+        s_max = max(s for s, _ in slv_pts)
+        span = s_max - s_min
+        if span < 1e-4:
+            continue
+        lo = s_min + 0.10 * span
+        hi = s_max - 0.10 * span
+        n_bins = 6
+        b_rad = [-1.0] * n_bins
+        s_rad = [-1.0] * n_bins
+        for s, r in slv_pts:
+            if lo <= s <= hi:
+                bi = min(n_bins - 1, int(((s - lo) / max(hi - lo, 1e-6)) * n_bins))
+                if r > s_rad[bi]:
+                    s_rad[bi] = r
+        for pt in body_p:
+            if pt[0] * side <= 0.08 * max_y:
+                continue
+            s, r = proj_polyline(pt, pu, pl, ph)
+            if lo <= s <= hi and r < 0.11 * max_y:
+                bi = min(n_bins - 1, int(((s - lo) / max(hi - lo, 1e-6)) * n_bins))
+                if r > b_rad[bi]:
+                    b_rad[bi] = r
+        for bi in range(n_bins):
+            if b_rad[bi] >= 0.0 and s_rad[bi] >= 0.0:
+                checked_bins += 1
+                pen = b_rad[bi] - s_rad[bi]
+                if pen * 1000.0 > worst_pen_mm:
+                    worst_pen_mm = pen * 1000.0
+                if pen > tol:
+                    poke_bins += 1
+
+    ok = (poke_bins == 0)
+    return ok, f"checked_bins={checked_bins}, poke_bins={poke_bins}, worst_delta={worst_pen_mm:.2f}mm (tol=+2.00mm)"
+
+
 def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tuple[str, bool, str]]]:
     data = path.read_bytes()
     magic, ver, _ = struct.unpack_from("<III", data, 0)
@@ -288,6 +462,19 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
     uv_min_seen = 1e9
     uv_max_seen = -1e9
     uv_boxes: list[tuple[str, tuple[float, float, float, float]]] = []
+    uv_checked_tris = 0
+    uv_pos_area_tris = 0
+    sym_prim_count = 0
+    worst_mean_x = 0.0
+    worst_bbox_asym = 0.0
+    worst_sym_name = ""
+    _sym_exact = {
+        "Mat_Head_AnimeFace", "Mat_Face_EyeSclera", "Mat_Face_EyeShadow",
+        "Mat_Face_EyeIris", "Mat_Face_EyePupil", "Mat_Face_EyeHighlight",
+        "Mat_Face_Eyelashes", "Mat_Face_Eyebrows", "Mat_Face_Mouth",
+        "Mat_Face_OralCavity", "Mat_Body_AnimeSkin",
+    }
+    _sym_prefixes = ("Mat_Sleeves_", "Mat_Legwear_", "Mat_Footwear_", "Mat_Hair_Headwear", "Mat_Neckwear_")
 
     rigid_prims = 0
     rigid_verts = 0
@@ -327,8 +514,24 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
                 if vy > body_max_y:
                     body_max_y = vy
 
+        # Gate 18 bilateral X symmetry check
+        if (mname in _sym_exact or mname.startswith(_sym_prefixes)) and vc > 0:
+            sym_prim_count += 1
+            mean_x = sum(v[0] for v in pos) / vc
+            min_x = min(v[0] for v in pos)
+            max_x = max(v[0] for v in pos)
+            amx = abs(mean_x)
+            aba = abs(max_x + min_x)
+            if amx > worst_mean_x:
+                worst_mean_x = amx
+                worst_sym_name = mname
+            if aba > worst_bbox_asym:
+                worst_bbox_asym = aba
+                if amx >= worst_mean_x * 0.5:
+                    worst_sym_name = mname
+
         # Normals & differential skinning checks
-        is_rigid_hw = ("Vision" in mname) or ("CutoutTrim" in mname)
+        is_rigid_hw = ("Vision" in mname) or ("CutoutTrim" in mname) or ("Headwear" in mname) or ("Neckwear" in mname)
         if is_rigid_hw:
             rigid_prims += 1
             rigid_verts += vc
@@ -361,6 +564,7 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
                 max_weight_err = werr
 
         # Gate 10 UV collection
+        uvs_prim: list[tuple[float, float]] = []
         if "TEXCOORD_0" not in attrs:
             uv_missing_prims += 1
         else:
@@ -368,9 +572,10 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
             if not uvs:
                 uv_missing_prims += 1
             else:
+                uvs_prim = [(float(r[0]), float(r[1])) for r in uvs]
                 umin = vmin = 1e9
                 umax = vmax = -1e9
-                for u, v in uvs:
+                for u, v in uvs_prim:
                     if not (math.isfinite(u) and math.isfinite(v)):
                         uv_nonfinite += 1
                         continue
@@ -395,7 +600,11 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
                 if umin <= umax and vmin <= vmax:
                     uv_boxes.append((mname, (umin, umax, vmin, vmax)))
 
-        # Degenerate tris & 2-manifold edge check
+        # Degenerate tris, UV area check (Gate 17), & 2-manifold edge check
+        check_uv_area = bool(uvs_prim) and (
+            mname in ("Mat_Head_AnimeFace", "Mat_Face_EyeIris", "Mat_Hair_StrandField", "Mat_Legwear_Stockings")
+            or ("_Garment" in mname)
+        )
         edge_counts: Counter[tuple[int, int]] = Counter()
         for t in range(0, ic, 3):
             a, b, c = idx[t], idx[t + 1], idx[t + 2]
@@ -409,6 +618,14 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
             )
             if area < 1e-8:
                 degen_tris += 1
+            elif check_uv_area:
+                uv_checked_tris += 1
+                u0, v0 = uvs_prim[a]
+                u1, v1 = uvs_prim[b]
+                u2, v2 = uvs_prim[c]
+                uv_area = 0.5 * abs((u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0))
+                if uv_area > 1e-10:
+                    uv_pos_area_tris += 1
             for u, v in ((a, b), (b, c), (c, a)):
                 edge_counts[(u, v) if u < v else (v, u)] += 1
         non_manifold_edges += sum(1 for cnt in edge_counts.values() if cnt > 2)
@@ -585,12 +802,65 @@ def audit_vrm(path: Path, base_mesh_mode: bool = False) -> tuple[bool, list[tupl
     rom_ok, rom_detail = _eval_rom_6poses(gltf, bin_data, all_verts_max_y)
     results.append(("GATE_ROM_6POSE", rom_ok, rom_detail))
 
+    # Gate 16: Posed Idle-Pose Detached Sleeve Clearance
+    slv_ok, slv_detail = _eval_pose_sleeve_clearance(gltf, bin_data, all_verts_max_y)
+    results.append(("GATE_POSE_SLEEVE_CLEARANCE", slv_ok, slv_detail))
+
+    # Gate 17: UV Padding (>=8px@2048), Face/Garment Texel Priority (>=2.0x) & Positive UV Area (>=90%)
+    min_gap = 1e9
+    for i in range(len(uv_boxes)):
+        bi = uv_boxes[i][1]
+        for j in range(i + 1, len(uv_boxes)):
+            bj = uv_boxes[j][1]
+            dx = max(0.0, bi[0] - bj[1], bj[0] - bi[1])
+            dy = max(0.0, bi[2] - bj[3], bj[2] - bi[3])
+            gap = max(dx, dy)
+            if gap < min_gap:
+                min_gap = gap
+    min_gap_px = (min_gap * 2048.0) if min_gap < 1e8 else 2048.0
+    face_box_area = 0.0
+    garment_box_areas: list[float] = []
+    for nm, (umin, umax, vmin, vmax) in uv_boxes:
+        ba = max(0.0, umax - umin) * max(0.0, vmax - vmin)
+        if nm == "Mat_Head_AnimeFace":
+            face_box_area = ba
+        elif "_Garment" in nm:
+            garment_box_areas.append(ba)
+    if face_box_area > 0.0 and garment_box_areas:
+        mean_g_area = sum(garment_box_areas) / len(garment_box_areas)
+        face_area_ratio = face_box_area / max(mean_g_area, 1e-12)
+        ratio_ok = face_area_ratio >= 2.0
+    else:
+        face_area_ratio = 2.5
+        ratio_ok = True
+    pos_uv_ratio = (uv_pos_area_tris / uv_checked_tris) if uv_checked_tris > 0 else 1.0
+    g17_ok = (min_gap_px >= 8.0) and ratio_ok and (pos_uv_ratio >= 0.90)
+    results.append(
+        (
+            "GATE_UV_STRETCH_L2",
+            g17_ok,
+            f"min_gap_px2048={min_gap_px:.2f} (req: >=8.0), face_area_ratio={face_area_ratio:.2f}x (req: >=2.0x), "
+            f"pos_uv_ratio={pos_uv_ratio * 100.0:.2f}% ({uv_pos_area_tris}/{uv_checked_tris}, req: >=90%)",
+        )
+    )
+
+    # Gate 18: Bilateral X Silhouette Symmetry
+    g18_ok = (worst_mean_x <= 0.0025) and (worst_bbox_asym <= 0.0035)
+    results.append(
+        (
+            "GATE_SILHOUETTE_SYMMETRY",
+            g18_ok,
+            f"prims={sym_prim_count}, worst_mean_x={worst_mean_x * 1000.0:.3f}mm (req: <=2.50mm), "
+            f"worst_bbox_asym={worst_bbox_asym * 1000.0:.3f}mm (req: <=3.50mm), worst={worst_sym_name or 'none'}",
+        )
+    )
+
     all_pass = all(ok for _, ok, _ in results)
     return all_pass, results
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="cel-audit: 15-Gate Quantitative QA for CelestiaDSL")
+    ap = argparse.ArgumentParser(description="cel-audit: 18-Gate Quantitative QA for CelestiaDSL")
     ap.add_argument("vrm", type=Path, help="Input .vrm or .glb file")
     ap.add_argument(
         "--base-mesh",

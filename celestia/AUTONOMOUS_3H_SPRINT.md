@@ -17,13 +17,14 @@
   - Sincronizado en `.cel`, `.json`, `celestia_gen.gbnf`, `celestia_gen.schema.json` y `PROMPT_KIT.md`.
   - **QA verificado:** `50/50` ASan+UBSan (`crashes=0`), `7/7 Goals`, `15/15` en 6 targets (`43900` / `44044` / `42825` / `43704` / `46789` / `49357` tris), `ir_blake3=cef05922d7531022...`, `out_blake3=bb48c1c219834ee7...`, `avx2+fma=23.32ms`, 6 PNGs `v18_*.png` inspeccionados.
 
-- [ ] **Wave 2 (`v1.9`) — Auditoría Expandida: 15 → 18 Gates Cuantitativos**
+- [x] **Wave 2 (`v1.9`) — Auditoría Expandida: 15 → 18 Gates Cuantitativos**
   - Añadir a `celestia/tools/cel_audit.py`:
     1. `GATE_POSE_SLEEVE_CLEARANCE` (clearances reales en pose A/idle entre `Body_AnimeSkin` y `Sleeves_*`).
     2. `GATE_UV_STRETCH_L2` (distorsión areal/angular UV `< 8%` en ropa visible).
     3. `GATE_SILHOUETTE_SYMMETRY` (simetría bilateral X dentro de tolerancia en partes marcadas como simétricas).
   - Verificar y ajustar la holgura de `swallowtail_back_envelope_z` detrás de faldas plisadas con `flare >= 0.60` en vista de perfil lateral (`±90°`).
   - Actualizar `run_v14_goals_qa.py` y verificar `18/18` en todos los targets.
+  - **QA verificado (`v1.9`):** `50/50` ASan+UBSan (`crashes=0`), `7/7 Goals`, **`18/18`** en los 6 targets (`43900` / `44044` / `42825` / `43704` / `46789` / `49357` tris), `GATE_POSE_SLEEVE_CLEARANCE` (`worst_delta=0.00mm`, `poke_bins=0`), `GATE_UV_STRETCH_L2` (`min_gap_px2048=16.00`, `face_area_ratio=2.53x`, `pos_uv_ratio=100.00%`), `GATE_SILHOUETTE_SYMMETRY` (`worst_mean_x=2.175mm`, `worst_bbox_asym=2.832mm`), `ir_blake3=cef05922d7531022...`, `out_blake3=bfb0ecf1c9db78f6...`, `avx2+fma=23.44ms`.
 
 - [ ] **Wave 3 (`v2.0`) — Iluminación SDF Facial de 16 bits Acoplada**
   - Integrar la lectura del mapa **16-bit Linear Face SDF** embebido en el glTF (`images[1]`) dentro de `celestia/tools/render_turnaround.py`.

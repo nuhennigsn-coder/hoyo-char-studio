@@ -28,7 +28,7 @@ character "Cryo_Archon_Duelist" {
         side_locks { length: mid_chest taper: sharp_point }
         ahoge { height: 7cm curl: 35deg }
         back_mass { style: twin_tails length: hip_level spread: 0.65 }
-        headwear { type: star_hairclip(color: palette.silver, gem_color: palette.cryo_iris) }
+        headwear { type: star_hairclip(color: palette.frost_blue, gem_color: palette.cryo_iris) }
     }
 
     outfit {
